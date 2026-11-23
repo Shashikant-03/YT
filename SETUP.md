@@ -1,0 +1,307 @@
+# Complete setup: from zero to a channel that runs itself
+
+Follow the parts in order. The whole setup takes about **2 hours**, once. After Part 12 you don't need to touch anything: previews arrive by email or Telegram, and anything you don't answer within 1 hour posts by itself.
+
+**You need:**
+- this laptop (the project is in `~/Documents/yt-autopilot`);
+- your phone, for verification codes;
+- a debit or credit card, for Oracle's identity check only, with no charge;
+- your Claude API credit.
+
+Do Parts 11–12 on **home Wi-Fi or a phone hotspot**. Office networks often block the connection to the server.
+
+Every command below goes in a terminal, starting with:
+```bash
+cd ~/Documents/yt-autopilot
+```
+
+---
+
+## Part 1 – A Google account just for the channel (10 min)
+1. Open https://accounts.google.com/signup and create a new account, e.g. `trendingnow.auto@gmail.com`. Use your phone for the code.
+2. Stay signed in to this new account in your browser for Parts 2, 3, 7 and 9.
+
+> Why a new account: the tool needs this account's **Gmail** (preview emails) and **Drive** (upload folder). A YouTube "Brand Account" has neither, so the channel must live directly on a normal Gmail account.
+
+## Part 2 – The YouTube channel (10 min)
+1. Signed in as the new account, open https://www.youtube.com → profile picture → **Create a channel**.
+   - Choose **"Use your name"** or type a channel name (e.g. "Trending Now").
+   - Do **not** choose the Brand Account / "custom name with different account" option.
+2. Open https://www.youtube.com/verify and verify with your phone. This unlocks custom thumbnails and videos longer than 15 minutes.
+3. Optional: in YouTube Studio → **Customisation**, add a profile picture, a banner and a short description.
+
+## Part 3 – Google Cloud: the "keys" that let the tool use YouTube, Drive and Gmail (20 min)
+Still signed in as the channel account:
+1. Open https://console.cloud.google.com. Accept the terms.
+2. Top bar → project picker → **New project** → name `yt-autopilot` → **Create** → select it.
+3. Left menu → **APIs & Services → Library**. Search for and **Enable** each of these four:
+   - **YouTube Data API v3**
+   - **YouTube Analytics API**
+   - **Google Drive API**
+   - **Gmail API**
+4. Left menu → **Google Auth Platform** → **Get started**:
+   - App name: `yt-autopilot`; support email: the channel account → Next.
+   - Audience: **External** → Next.
+   - Contact email: the channel account → Next → agree → **Create**.
+5. **Google Auth Platform → Audience** → **Publish app** → Confirm. Status should say **In production**.
+   - Skipping this makes the login expire every 7 days.
+6. **Google Auth Platform → Clients** → **Create client** → Application type: **Desktop app** → name `autopilot` → **Create** → **Download JSON**.
+7. Put that file into the project:
+   ```bash
+   mkdir -p secrets
+   mv ~/Downloads/client_secret_*.json secrets/client_secret.json
+   ```
+
+## Part 4 – Free API keys (15 min)
+**Claude** (writes titles, scripts, picks moments):
+1. Open https://console.anthropic.com → **Settings → API keys** → **Create key** → copy it (it starts with `sk-ant-`).
+2. Under **Billing**, check that your credit is there.
+3. Under **Settings → Limits**, set a **monthly spend limit of $20**. The tool also caps itself at $0.70/day and $20/30 days.
+
+**Pexels** (free stock footage for trends like football, where no reusable clips exist):
+1. Open https://www.pexels.com/api → sign up → **Your API key** → copy it.
+
+**Kaggle** (optional: free GPU for weekly AI songs and AI video clips; without it you still get free ccMixter songs and Pexels footage):
+1. Create an account at https://www.kaggle.com.
+2. Go to **Settings → Phone verification** and verify. Kaggle only gives GPUs and internet to verified accounts.
+3. Go to **Settings → API → Create New Token**. It downloads `kaggle.json`; open it to see your `username` and `key`.
+
+## Part 5 – Where you get previews (5–10 min)
+Pick one or both.
+
+**Email (simplest):** decide which address should receive previews, e.g. your normal Gmail. The channel's Gmail sends them. To act on a preview, reply with one word:
+
+| Reply | Effect |
+|---|---|
+| `NO` | don't post it |
+| `A`, `B` or `C` | use that title |
+| `title: My own title` | use your title |
+| `YES` | post at the next slot |
+| *(no reply)* | posts by itself after 60 minutes |
+
+**Telegram (buttons, plus `/status`, `/budget`, `/ideas`, `/pause`, `/resume`):**
+1. In Telegram, open **@BotFather** → `/newbot` → give it a name → copy the **token**.
+2. Open your new bot and send `/start`.
+3. In a browser, open `https://api.telegram.org/bot<TOKEN>/getUpdates` (paste your token). Copy the number after `"chat":{"id":`.
+
+## Part 6 – The secrets file (5 min)
+```bash
+nano secrets/env
+```
+Paste this, fill in your values, delete the lines you don't use, then save (Ctrl+O, Enter, Ctrl+X):
+```
+ANTHROPIC_API_KEY=sk-ant-...
+PEXELS_API_KEY=...
+AUTOPILOT_EMAIL=you@gmail.com
+TELEGRAM_BOT_TOKEN=123456:ABC...
+TELEGRAM_CHAT_ID=123456789
+KAGGLE_USERNAME=...
+KAGGLE_KEY=...
+AUTOPILOT_DAILY_CAP=0.70
+AUTOPILOT_30D_CAP=20
+AUTOPILOT_TOTAL_BUDGET=100
+```
+```bash
+chmod 600 secrets/*
+```
+Never share or commit the `secrets/` folder. `.gitignore` already keeps it out of git.
+
+## Part 7 – Log the tool in to the channel account (5 min)
+```bash
+.venv/bin/python -m autopilot login
+```
+1. A browser opens. Pick the **channel's Gmail account**.
+2. "Google hasn't verified this app" → **Advanced** → **Go to yt-autopilot (unsafe)**. It's your own app, so this is expected.
+3. **Tick every permission box** (YouTube, Drive, Gmail) → **Continue**.
+4. "The authentication flow has completed" means it worked. The login is saved in `secrets/gaming-token.json`.
+
+## Part 8 – Test on this laptop (15 min)
+```bash
+.venv/bin/python -m autopilot doctor
+```
+Everything except "Telegram" or "Email" (whichever you skipped) should be ✅ or ⚪. Then:
+```bash
+.venv/bin/python -m autopilot songs
+```
+This downloads about 30 free CC BY songs with their credits. Next, a free test render with no Claude spend:
+```bash
+AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs" --fake-ai
+```
+It prints a path like `data/gaming/videos/1/short.mp4`; open it to watch. That video is a Creative Commons GTA clip. Then one **real** test, which costs about $0.05–0.30 of your Claude credit:
+```bash
+AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs"
+```
+A preview should reach your email and/or Telegram. Reply **NO**. Nothing uploads from the laptop: uploading runs only on the server.
+
+## Part 9 – Zapier: the free upload bridge (15 min)
+YouTube keeps videos uploaded by a brand-new app **private** until Google audits it (Part 10). Zapier's YouTube connection is already approved, so it uploads for us in the meantime.
+
+1. In https://drive.google.com (channel account), create a folder named exactly `autopilot-upload`.
+2. Put any short test video in it, e.g. `data/gaming/videos/1/short.mp4` from Part 8.
+3. Sign up at https://zapier.com with the **channel's Google account** → **Create → Zaps**.
+4. **Trigger:** app **Google Drive** → event **New File in Folder**.
+   - Connect the channel account.
+   - Drive: My Google Drive; Folder: `autopilot-upload`.
+   - **Test trigger**: it should find your test file.
+5. **Action:** app **YouTube** → event **Upload Video** → connect the **channel**. Fill the fields:
+
+   | Field | Value |
+   |---|---|
+   | Video | *File* (from step 1) |
+   | Title | *Title* / *Name* (the file name) |
+   | Description | *Description* |
+   | Privacy Status | Public |
+   | Category | Entertainment |
+   | Made for Kids | No |
+   | Notify Subscribers | Yes |
+
+6. **Test action.** This really uploads the test video. Check YouTube Studio, then **delete that test video** there, and delete the test file from the Drive folder.
+7. **Publish** the Zap.
+
+The free plan allows 100 uploads a month. That's why the channel uses 3 upload slots a day.
+
+## Part 10 – Ask YouTube to approve the app (10 min, then you wait)
+This removes the need for Zapier later.
+
+1. Publish the privacy policy:
+   - Open `docs/privacy.md` in the project.
+   - Copy its text into a new Google Doc in the channel account.
+   - **File → Share → Publish to web → Publish**.
+   - Copy the link.
+2. Open https://support.google.com/youtube/contact/yt_api_form and fill it in:
+   - **Project number:** in Google Cloud, go to the project dashboard (Part 3) and copy the "Project number".
+   - **Privacy policy URL:** the link from step 1.
+   - **Description of the app:** paste:
+     > Personal tool used only by me to manage my own YouTube channel. It uploads my edited videos to my channel after I preview them, sets their titles, descriptions, thumbnails, captions and playlists, reads my channel's analytics, and replies to comments on my channel. It is not offered to other users. It does not access other users' data.
+   - Answer the other questions honestly: one user, your own channel.
+3. Google replies by email. It can take days or weeks. Continue with Part 11 meanwhile; Part 15 says what to change when it's approved.
+
+## Part 11 – The free server: Oracle Cloud Always Free (30 min)
+1. Sign up at https://signup.cloud.oracle.com.
+   - **Home region:** pick one near you with free ARM capacity, e.g. *India South (Hyderabad)* or *India West (Mumbai)*. It can't be changed later, and free servers only exist in the home region.
+   - Card: used for verification only. Some debit cards fail; a credit card works more often.
+2. After sign-up: **Billing & Cost Management → Upgrade and Manage Payment → Upgrade to Pay As You Go**.
+   - It stays **$0** inside the Always Free limits, and it stops Oracle reclaiming an idle server.
+3. **Billing & Cost Management → Budgets → Create budget**: amount `1`, alert at 100%, your email. You'll hear about any charge immediately.
+4. Copy your SSH key. Run this on the laptop and copy the whole line it prints:
+   ```bash
+   cat ~/.ssh/id_rsa.pub
+   ```
+5. **Compute → Instances → Create instance**:
+   - Name: `autopilot`.
+   - **Image:** Change image → **Canonical Ubuntu 24.04**.
+   - **Shape:** Change shape → **Ampere** → **VM.Standard.A1.Flex** → **4 OCPUs, 24 GB memory**.
+   - Networking: defaults. "Assign a public IPv4 address" must be **on**.
+   - **Add SSH keys:** "Paste public keys" → paste the line from step 4.
+   - **Boot volume:** "Specify a custom boot volume size" → **150 GB**.
+   - **Create.**
+   - If it says **"Out of host capacity"**, try another *availability domain* in the same screen, or try again a few hours later.
+6. When it shows **Running**, copy the **Public IP address**.
+7. Test the connection (type `yes` the first time):
+   ```bash
+   ssh ubuntu@<PUBLIC_IP>
+   exit
+   ```
+   If it hangs, you're on a network that blocks SSH: switch to a hotspot or home Wi-Fi.
+
+## Part 12 – Put the autopilot on the server (20 min, mostly waiting)
+```bash
+sh deploy/deploy.sh ubuntu@<PUBLIC_IP>
+```
+This copies the code and your `secrets/`, then on the server:
+- installs ffmpeg and fonts;
+- installs Python packages;
+- downloads the free models;
+- downloads the first songs;
+- starts all the timers and the bot.
+
+At the end you see the `doctor` list (all ✅) and the timers.
+
+Kick off the first round now instead of waiting for the timers:
+```bash
+ssh ubuntu@<PUBLIC_IP> 'cd yt-autopilot && .venv/bin/python -m autopilot find'
+```
+What happens next:
+- Within about an hour: "Today's trends" arrives by email or Telegram.
+- Within a few hours: the first previews.
+- 60 minutes after each preview, if you don't say NO, it goes live at the next slot.
+
+**You're done.** Everything below is for later.
+
+---
+
+## Part 13 – What a normal day looks like
+- **Morning:** "Today's trends" (5 topics from YouTube charts and Google's hottest searches: news, hype, sports, games). For each one without free footage, Claude looks up the latest facts on the web before writing the Short.
+- **During the day:** previews. Look if you want, reply `NO` to stop a bad one, or ignore them.
+- **3 times a day (12:30, 18:30, 21:00 IST):** a video goes live and you get the YouTube link.
+- **Monday:** the weekly report image with views per day, subscribers vs 1,000 and watch hours vs 8,000, plus "make these next". The strategy updates itself.
+- **Daily:** an "alive" message with the queue, the Claude spend, and anything wrong (⚠️).
+- **Telegram commands:**
+  - `/status` – what's queued and when it goes live
+  - `/budget` – Claude spend and how long the $100 lasts
+  - `/ideas` – what to make next
+  - `/pause` – stop everything
+  - `/resume` – start again
+  - `/skip 12` – drop video #12
+
+## Part 14 – Check on the server yourself (optional)
+```bash
+ssh ubuntu@<PUBLIC_IP>
+cd yt-autopilot
+.venv/bin/python -m autopilot doctor                 # health check
+systemctl list-timers 'autopilot-*'                  # when each job runs next
+journalctl -u 'autopilot@gaming_run' -n 50           # last log lines of a job (also: _find, _upload, _songs)
+```
+
+## Part 15 – When YouTube approves the app (Part 10)
+1. On the laptop, open `channels/gaming.json` and change `"upload_via": "zapier"` to `"upload_via": "api"`.
+2. Run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
+3. In Zapier, turn the Zap **off**.
+
+Uploads now go straight to YouTube, scheduled exactly, with no 100-a-month limit.
+
+## Part 16 – Settings you can change (`channels/gaming.json`, then redeploy)
+| Setting | Now | Meaning |
+|---|---|---|
+| `auto_approve_minutes` | 60 | No reply for this long = it approves itself. `0` = no waiting, `null` = always wait for you |
+| `upload_slots` | 12:30, 18:30, 21:00 | Go-live times (IST). Keep 3 while using Zapier |
+| `stock_per_day` | 2 | Stock-footage trend Shorts per day |
+| `max_queue` | 6 | Stop making videos when this many are waiting (saves Claude money) |
+| `regions` | IN, US | Countries whose trends to follow |
+| `trend_seeds` | football, cricket, gaming… | Topics it also checks for fresh viral videos |
+| `language`, `voice`, `voice_lang` | en, am_michael | For Hindi: `hi`, `hm_omega`, `hi`, plus `"caption_font": "Noto Sans Devanagari"` |
+| `end_card` | Subscribe for daily trends! | Text shown in the last 3 seconds |
+| `description_footer` | (empty) | Added to every description: affiliate links, sponsor email |
+| `hashtags` | #Trending #Viral | Added to every description |
+
+- **Logo watermark:** put a PNG at `assets/gaming/logo.png`.
+- **Budget:** change `AUTOPILOT_DAILY_CAP` / `AUTOPILOT_30D_CAP` in `secrets/env`.
+- **Applying changes:** after any change, run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
+
+## Part 17 – If something goes wrong
+| Problem | Fix |
+|---|---|
+| `doctor`: Google login ❌ / "invalid_grant" | Run `python -m autopilot login` again on the laptop, then redeploy (Part 12) |
+| Login keeps expiring after a week | Part 3 step 5: the app must be **In production** |
+| "Access blocked" on login | You're signed in to the wrong Google account, or a Brand Account. Use the channel's own Gmail |
+| Videos sit in Drive and never upload | Check the Zap is **on** in Zapier and its last runs; the free plan may be out of tasks this month |
+| Uploaded video says "Locked: private" | You switched to `"upload_via": "api"` before the audit passed. Switch back to `zapier` |
+| No previews arriving | `doctor`: check Email/Telegram. Check spam for the email. The queue may be full (`/status`) |
+| "Claude budget cap reached" | Working as intended: it waits until the next day. Raise the caps in `secrets/env` only if you want to spend faster |
+| Downloads fail with "Sign in to confirm you're not a bot" | YouTube is blocking the server: export YouTube cookies from your browser to `secrets/cookies.txt` and redeploy |
+| "Out of host capacity" at Oracle | Another availability domain, or try later (often early morning) |
+| Disk warning in the daily message | `ssh` in and run `.venv/bin/python -m autopilot maint`; old files are cleaned automatically |
+| You want everything to stop | Telegram `/pause`, or `ssh` in and run `sudo systemctl stop 'autopilot-*'` |
+
+## Part 18 – Costs
+| Item | Cost |
+|---|---|
+| Oracle server, Zapier, Pexels, ccMixter, Kaggle, Telegram, Gmail, Drive, YouTube APIs | $0 |
+| Claude (Opus 5.5, Batch API, incl. web research for trend Shorts at $0.01 a search) | ~$10–18 a month. Hard caps: $0.70/day and $20 per 30 days, so the $100 lasts at least 5 months |
+
+## Rules the autopilot keeps (so the channel isn't deleted)
+- **Footage:** only Creative Commons clips, creators who gave written permission, your own footage, or Pexels stock.
+  - Never match broadcasts, TV, movies or music videos: they bring copyright strikes, and 3 strikes delete the channel.
+- **Songs:** only CC BY (ccMixter), AI-made, or yours. Never chart songs: labels claim the money.
+- **Credits:** every description credits the clip creator and the song.
+- **Content:** no graphic violence in the first 7 seconds; titles never copy recent ones; stock Shorts state only facts from the trending videos themselves.
