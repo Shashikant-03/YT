@@ -1,0 +1,66 @@
+{
+  "title": "Gaming Moments",
+  "language": "en",
+  "style": "Fast, funny gaming channel: the best moments, stunts, fails and clutch plays from popular games (GTA, BGMI, Minecraft and whatever is hot). Punchy hooks, honest titles, no story spoilers.",
+  "voice": "am_michael",
+  "voice_lang": "en-us",
+  "whisper_model": "base",
+  "caption_font": "Noto Sans",
+  "regions": [
+    "IN",
+    "US"
+  ],
+  "trend_seeds": [
+    "GTA 6",
+    "BGMI",
+    "Minecraft",
+    "gaming moments",
+    "new game trailer"
+  ],
+  "trend_topics": 5,
+  "search": {
+    "queries": [
+      "GTA 5 no copyright gameplay",
+      "BGMI no copyright gameplay",
+      "Minecraft no copyright gameplay",
+      "no copyright gameplay",
+      "GTA 6 gameplay"
+    ],
+    "published_within_hours": 168,
+    "min_minutes": 1,
+    "max_minutes": 90
+  },
+  "auto_allow_sources": true,
+  "auto_approve_minutes": 60,
+  "approval_email": "",
+  "stock_per_day": 1,
+  "max_queue": 6,
+  "shorts_per_source": 3,
+  "long_min_minutes": 8,
+  "upload_slots": [
+    "12:30",
+    "18:30",
+    "21:00"
+  ],
+  "timezone": "Asia/Kolkata",
+  "upload_via": "zapier",
+  "drive_folders": {
+    "inbox": "autopilot-inbox",
+    "upload": "autopilot-upload",
+    "backup": "autopilot-backup",
+    "previews": "autopilot-previews"
+  },
+  "playlists": {
+    "short": "",
+    "long": ""
+  },
+  "category_id": "20",
+  "hashtags": [
+    "#Gaming",
+    "#GTA",
+    "#BGMI"
+  ],
+  "end_card": "Subscribe for daily gaming moments!",
+  "description_footer": "",
+  "enabled": true
+}

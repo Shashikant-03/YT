@@ -1,0 +1,60 @@
+{
+  "title": "Trending Now",
+  "language": "en",
+  "style": "Fast, fun channel about whatever is trending today: games, football, cricket, tech and viral moments. Punchy hooks, honest titles, never fake news.",
+  "voice": "am_michael",
+  "voice_lang": "en-us",
+  "whisper_model": "base",
+  "caption_font": "Noto Sans",
+  "regions": [
+    "IN",
+    "US"
+  ],
+  "trend_seeds": [
+    "football",
+    "cricket",
+    "gaming",
+    "viral",
+    "tech",
+    "funny moments"
+  ],
+  "trend_topics": 5,
+  "search": {
+    "queries": [],
+    "published_within_hours": 72,
+    "min_minutes": 1,
+    "max_minutes": 90
+  },
+  "auto_allow_sources": true,
+  "auto_approve_minutes": 60,
+  "approval_email": "",
+  "stock_per_day": 2,
+  "max_queue": 6,
+  "shorts_per_source": 2,
+  "long_min_minutes": 8,
+  "upload_slots": [
+    "12:30",
+    "18:30",
+    "21:00"
+  ],
+  "timezone": "Asia/Kolkata",
+  "upload_via": "zapier",
+  "drive_folders": {
+    "inbox": "autopilot-inbox",
+    "upload": "autopilot-upload",
+    "backup": "autopilot-backup",
+    "previews": "autopilot-previews"
+  },
+  "playlists": {
+    "short": "",
+    "long": ""
+  },
+  "category_id": "24",
+  "hashtags": [
+    "#Trending",
+    "#Viral"
+  ],
+  "end_card": "Subscribe for daily trends!",
+  "description_footer": "",
+  "enabled": false
+}

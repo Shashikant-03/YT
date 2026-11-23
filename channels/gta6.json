@@ -1,0 +1,47 @@
+{
+  "title": "GTA 6 Moments",
+  "language": "en",
+  "style": "Energetic, funny gaming channel about GTA 6. Short punchy hooks, honest titles (never promise what the clip doesn't show), no story spoilers.",
+  "voice": "am_michael",
+  "voice_lang": "en-us",
+  "whisper_model": "small",
+  "caption_font": "Noto Sans",
+  "search": {
+    "queries": [
+      "GTA 6 gameplay",
+      "GTA VI gameplay",
+      "GTA 6 no copyright gameplay"
+    ],
+    "published_within_hours": 72,
+    "min_minutes": 2,
+    "max_minutes": 90
+  },
+  "shorts_per_source": 3,
+  "long_min_minutes": 8,
+  "upload_slots": [
+    "12:30",
+    "18:30",
+    "21:00"
+  ],
+  "timezone": "Asia/Kolkata",
+  "upload_via": "zapier",
+  "drive_folders": {
+    "inbox": "autopilot-inbox",
+    "upload": "autopilot-upload",
+    "backup": "autopilot-backup"
+  },
+  "playlists": {
+    "short": "",
+    "long": ""
+  },
+  "category_id": "20",
+  "hashtags": [
+    "#GTA6",
+    "#GTAVI",
+    "#Gaming"
+  ],
+  "end_card": "Subscribe for more GTA 6!",
+  "description_footer": "",
+  "enabled": false,
+  "auto_approve_minutes": 60
+}

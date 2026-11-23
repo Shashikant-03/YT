@@ -1,0 +1,47 @@
+{
+  "title": "BGMI Moments",
+  "language": "hi",
+  "style": "Energetic Hindi/Hinglish gaming channel about BGMI. Short punchy hooks, honest titles, no hacks or cheats.",
+  "voice": "hm_omega",
+  "voice_lang": "hi",
+  "whisper_model": "large-v3-turbo",
+  "caption_font": "Noto Sans Devanagari",
+  "search": {
+    "queries": [
+      "BGMI gameplay",
+      "BGMI no copyright gameplay",
+      "BGMI montage"
+    ],
+    "published_within_hours": 72,
+    "min_minutes": 2,
+    "max_minutes": 90
+  },
+  "shorts_per_source": 3,
+  "long_min_minutes": 8,
+  "upload_slots": [
+    "12:30",
+    "18:30",
+    "21:00"
+  ],
+  "timezone": "Asia/Kolkata",
+  "upload_via": "zapier",
+  "drive_folders": {
+    "inbox": "autopilot-bgmi-inbox",
+    "upload": "autopilot-bgmi-upload",
+    "backup": "autopilot-backup"
+  },
+  "playlists": {
+    "short": "",
+    "long": ""
+  },
+  "category_id": "20",
+  "hashtags": [
+    "#BGMI",
+    "#BGMIIndia",
+    "#Gaming"
+  ],
+  "end_card": "और वीडियो के लिए सब्सक्राइब करें!",
+  "description_footer": "",
+  "enabled": false,
+  "auto_approve_minutes": 60
+}
