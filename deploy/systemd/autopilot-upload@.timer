@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot uploads (every 5 min) for %i
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_upload.service
+
+[Install]
+WantedBy=timers.target

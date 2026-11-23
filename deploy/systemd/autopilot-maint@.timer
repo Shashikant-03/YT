@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot backup, cleanup, heartbeat (daily) for %i
+
+[Timer]
+OnCalendar=*-*-* 22:45:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_maint.service
+
+[Install]
+WantedBy=timers.target

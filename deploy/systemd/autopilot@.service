@@ -1,0 +1,13 @@
+[Unit]
+Description=YT autopilot job %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+EnvironmentFile=@DIR@/secrets/env
+Environment=PATH=@HOME@/.deno/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/sh @DIR@/deploy/job.sh %i
+Nice=10

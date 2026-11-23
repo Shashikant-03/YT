@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot find sources (every 3 h) for %i
+
+[Timer]
+OnCalendar=*-*-* 00/3:10:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_find.service
+
+[Install]
+WantedBy=timers.target

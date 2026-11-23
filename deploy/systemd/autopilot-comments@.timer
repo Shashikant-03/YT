@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot comment replies (every 2 h) for %i
+
+[Timer]
+OnCalendar=*-*-* 00/2:40:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_comments.service
+
+[Install]
+WantedBy=timers.target

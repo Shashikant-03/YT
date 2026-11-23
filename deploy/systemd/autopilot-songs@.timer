@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot songs (CC top-up daily, AI songs weekly) for %i
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_songs.service
+
+[Install]
+WantedBy=timers.target

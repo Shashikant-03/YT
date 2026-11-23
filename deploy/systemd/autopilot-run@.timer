@@ -1,0 +1,11 @@
+[Unit]
+Description=YT autopilot analyse/plan/render (hourly) for %i
+
+[Timer]
+OnCalendar=*-*-* *:20:00
+Persistent=true
+RandomizedDelaySec=60
+Unit=autopilot@%i_run.service
+
+[Install]
+WantedBy=timers.target
