@@ -69,10 +69,16 @@ def doctor(ch, con):
     def optional(name, ready, how):
         print(f"{'✅' if ready else '⚪'} {name}: {'ok' if ready else 'not set up - ' + how}")
 
-    def claude():
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise RuntimeError("ANTHROPIC_API_KEY not set (secrets/env)")
-        return brain.client().models.retrieve(brain.MODEL).id
+    def gemini():
+        if not os.environ.get("GEMINI_API_KEY"):
+            raise RuntimeError("GEMINI_API_KEY not set (secrets/env)")
+        # one real call in the shape the jobs use (JSON schema + thinking level), so a bad model or config shows here
+        reply = brain.ask_now(con, ch["name"], "doctor", {
+            "model": brain.MODEL, "max_tokens": 500, "messages": [{"role": "user", "content": "Reply with ok = true."}],
+            "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": brain._obj({"ok": brain.B})}}})
+        if not reply or reply.get("ok") is not True:
+            raise RuntimeError(f"unexpected reply {reply!r}")
+        return brain.MODEL
 
     def disk():
         free = shutil.disk_usage(ROOT).free / 1e9
@@ -84,7 +90,7 @@ def doctor(ch, con):
     check("models", models)
     check("fonts", fonts)
     check("music", music)
-    check("Claude", claude)
+    check("Gemini", gemini)
     check("Google login", lambda: youtube.channel_totals(ch))
     if bot.configured():
         check("Telegram", lambda: "@" + bot.call("getMe")["username"])
@@ -98,7 +104,8 @@ def doctor(ch, con):
     optional("Kaggle (weekly AI songs)", songs.kaggle_ready(), "set KAGGLE_USERNAME and KAGGLE_KEY")
     print(f"ℹ️  Auto-approve: {ch.get('auto_approve_minutes')} min" if ch.get("auto_approve_minutes") is not None else "ℹ️  Auto-approve: off")
     check("disk", disk)
-    check("upload mode", lambda: ch["upload_via"])
+    check("upload mode", lambda: ch["upload_via"] + (" (YouTube keeps these private until the API audit passes)"
+                                                          if ch["upload_via"] == "api" else ""))
     print("\n" + bot.budget_text(con) + "\n\n" + bot.status_text(con))
     return ok
 
@@ -116,16 +123,16 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("login", help="one-time Google login (needs a browser)")
     sub.add_parser("find", help="search Creative Commons sources, ask about new channels, download")
-    r = sub.add_parser("run", help="analyse sources, plan with Claude, render, send previews")
-    r.add_argument("--now", action="store_true", help="call Claude immediately instead of the half-price Batch API")
-    r.add_argument("--fake-ai", action="store_true", help="no Claude calls: fixed test plan")
+    r = sub.add_parser("run", help="analyse sources, plan with Gemini, render, send previews")
+    r.add_argument("--now", action="store_true", help="handle Gemini's replies in this run, not the next one")
+    r.add_argument("--fake-ai", action="store_true", help="no Gemini calls: fixed test plan")
     t = sub.add_parser("try", help="test on one local file or Creative Commons YouTube URL")
     t.add_argument("target")
     t.add_argument("--fake-ai", action="store_true")
     sub.add_parser("upload", help="upload approved videos that are due")
     sub.add_parser("bot", help="run the Telegram bot (long-running)")
     sub.add_parser("stats", help="daily: pull YouTube Analytics, then the trend radar")
-    rv = sub.add_parser("review", help="weekly: Claude review -> strategy.json + ideas + report, then best-of-the-week")
+    rv = sub.add_parser("review", help="weekly: Gemini review -> strategy.json + ideas + report, then best-of-the-week")
     rv.add_argument("--now", action="store_true")
     sub.add_parser("trends", help="trend radar only")
     sub.add_parser("bestof", help="best-of-the-week video only")

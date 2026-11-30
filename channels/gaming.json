@@ -43,7 +43,7 @@
     "21:00"
   ],
   "timezone": "Asia/Kolkata",
-  "upload_via": "zapier",
+  "upload_via": "api",
   "drive_folders": {
     "inbox": "autopilot-inbox",
     "upload": "autopilot-upload",

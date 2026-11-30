@@ -12,7 +12,7 @@ from . import brain, guards
 from . import db as dbm
 from .config import channel as load_channel
 
-HELP = ("/status - queue and next uploads\n/budget - Claude spend and runway\n/ideas - what to make next\n"
+HELP = ("/status - queue and next uploads\n/budget - Gemini spend and runway\n/ideas - what to make next\n"
         "/pause, /resume - stop or restart the autopilot\n/skip <id> - drop a video")
 
 
@@ -224,7 +224,8 @@ def budget_text(con):
     pace = m / 30 if m > 0 else 0
     runway = f"about {left / pace:.0f} more days at the last 30 days' pace" if pace else "no spend yet"
     return (f"Last 24 h: ${d:.2f} of ${daily:.2f}\nLast 30 days: ${m:.2f} of ${monthly:.2f}\n"
-            f"Total so far: ${all_time:.2f} of ${total:.0f} - {runway}")
+            f"Total so far: ${all_time:.2f} of ${total:.0f} - {runway}\n"
+            "(Gemini's free tier bills nothing: these are paid-tier estimates, a cap in case billing is switched on.)")
 
 
 def on_command(con, text):

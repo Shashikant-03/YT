@@ -59,7 +59,7 @@ def find(ch, con, max_downloads=4):
                            item["status"]["license"], guards.iso_duration(item["contentDetails"]["duration"]),
                            "new" if ok else "skipped", note=why)
     # Gate: titles that are almost always re-uploads are skipped. A new channel is allowed automatically
-    # (auto_allow_sources) or waits for your OK in Telegram; Claude's ownership check can still block it later.
+    # (auto_allow_sources) or waits for your OK in Telegram; Gemini's ownership check can still block it later.
     for s in con.execute("SELECT * FROM sources WHERE channel=? AND status='new' AND license='creativeCommon'", (ch["name"],)).fetchall():
         reason = guards.suspicious_source(s["title"], s["src_channel_title"])
         if reason:
@@ -244,7 +244,7 @@ def handle_plan(ch, con, st, sid, plan):
     if src is None:
         return
     if not plan:
-        con.execute("UPDATE sources SET status='failed', note='no plan from Claude (refused or cut off)' WHERE id=?", (sid,))
+        con.execute("UPDATE sources SET status='failed', note='no plan from Gemini (refused or cut off)' WHERE id=?", (sid,))
         return
     if plan.get("rebroadcast") and src["license"] == "creativeCommon":  # someone else's footage marked CC: drop it, block the channel
         why = plan.get("rebroadcast_reason", "")
@@ -432,7 +432,7 @@ def run(ch, con, now=False, fake=False, limit=3, only=None):
             try:
                 plan = brain.ask_now(con, ch["name"], job, req)
             except brain.BudgetExceeded:
-                bot.notify(f"Claude budget cap reached - {len(items) - k} job(s) wait for the next run.")
+                bot.notify(f"Gemini budget cap or rate limit reached - {len(items) - k} job(s) wait for the next run.")
                 if segments and any(c.startswith("long-") for c, _, _ in items[k:]):
                     dbm.put(con, f"long_pool:{ch['name']}", segments + dbm.get(con, f"long_pool:{ch['name']}", []))
                 return
@@ -460,7 +460,7 @@ def run(ch, con, now=False, fake=False, limit=3, only=None):
         if c.startswith("tr-"):
             extras.queue_translation(con, ch, int(c[3:]))
     if left:
-        bot.notify(f"Claude budget cap: {len(left)} job(s) wait for the next run.")
+        bot.notify(f"Gemini budget cap or rate limit: {len(left)} job(s) wait for the next run.")
 
 
 def _stock_topics(ch, con, st):
@@ -482,7 +482,7 @@ def _stock_topics(ch, con, st):
 def make_stock_short(ch, con, st, topic, plan, vid=None, seed=0, clips=None, redo_ai=False):
     """A trend Short from Pexels footage + AI voice + one of our songs (for trends with no CC footage)."""
     if not brain.valid_stock(plan):
-        bot.notify(f"Skipped a stock Short about '{topic['topic']}': Claude's reply wasn't a usable plan.")
+        bot.notify(f"Skipped a stock Short about '{topic['topic']}': Gemini's reply wasn't a usable plan.")
         return None
     if vid is None:
         sid = f"stock_{int(time.time() * 1000)}"
@@ -493,7 +493,7 @@ def make_stock_short(ch, con, st, topic, plan, vid=None, seed=0, clips=None, red
     beats = [b for b in plan["beats"] if b.get("query")][:7]
     try:
         if not beats:
-            raise RuntimeError("Claude's plan had no usable beats")
+            raise RuntimeError("Gemini's plan had no usable beats")
         ai = 0
         if clips is None:
             used = set(dbm.get(con, f"pexels_used:{ch['name']}", []))
@@ -516,7 +516,7 @@ def make_stock_short(ch, con, st, topic, plan, vid=None, seed=0, clips=None, red
         return None
     src = dict(con.execute("SELECT * FROM sources WHERE id=?", (sid,)).fetchone())
     text = plan["description"]
-    if plan.get("_sources"):  # the pages Claude's research cited
+    if plan.get("_sources"):  # the sites Gemini's Google Search grounded it on
         text += "\n\nSources: " + " ".join(plan["_sources"][:3])
     ai_footage = bool(ai) or bool(redo_ai)
     if ai_footage:
@@ -648,7 +648,7 @@ def review_request(ch, con):
 
 def apply_review(ch, con, plan):
     if not plan:
-        bot.notify("Weekly review: Claude returned nothing this time.")
+        bot.notify("Weekly review: Gemini returned nothing this time.")
         return
     lo, hi = sorted(plan["short_seconds"][:2]) if len(plan["short_seconds"]) >= 2 else DEFAULT_STRATEGY["short_seconds"]
     new = dict(strategy(ch), notes=plan["notes"], short_seconds=[max(15, int(lo)), min(60, int(hi))],

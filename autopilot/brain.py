@@ -1,17 +1,22 @@
-"""Every Claude call, plus the hard spend caps ($0.70 per 24 h, $20 per 30 days by default)."""
+"""Every Gemini call, plus the hard spend caps ($0.70 per 24 h, $20 per 30 days by default).
+Requests are built Anthropic-style ({model, max_tokens, system, messages, output_config, tools}) all over the code;
+_gemini() turns them into a Gemini call. On the free tier nothing is billed: the caps count paid-tier prices, so they
+only bite if billing is switched on."""
 import base64
 import json
 import os
 import time
 
-MODEL = "claude-opus-5-5"
-# $ per million tokens: input, output, cache read, cache write
-PRICES = {"claude-opus-5-5": (4.0, 20.0, 0.20, 5.0), "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125)}
+from . import db as dbm
+
+MODEL = "gemini-flash-latest"  # Google's alias for the newest Flash model, which has a free tier
+# shortcut: paid-tier $ per million tokens of Gemini 3 Flash (input, output incl. thinking); update if Google reprices
+PRICES = (0.50, 3.00)
 ESSENTIAL = {"plan_source", "plan_long", "review", "trends", "plan_stock"}
 EXTRA_SHARE = 0.8  # extras (translations, replies, ideas) stop at 80% so the core videos keep running
 LANGS = {"en": "English", "hi": "Hindi (Devanagari script, Hinglish is fine)"}
-SEARCH_PRICE = 0.01  # $10 per 1,000 web searches, not discounted in batches
-WEB_SEARCH = {"type": "web_search_20260209", "name": "web_search", "max_uses": 2}
+SEARCH_PRICE = 0.014  # Grounding with Google Search, $14 per 1,000 queries (paid tier)
+WEB_SEARCH = {"name": "web_search", "max_uses": 2}  # becomes Gemini's Google Search tool
 
 
 class BudgetExceeded(Exception):
@@ -32,47 +37,81 @@ def allowed(con, job, reserve):
     return spent(con, 24) + reserve <= daily * share and spent(con, 720) + reserve <= monthly * share
 
 
-def estimate(params, batch):
+def estimate(params):
     """Upper bound in $: input from text length + images, output = max_tokens (thinking counts there)."""
     tokens = len(params.get("system", "")) / 3.5
     for m in params["messages"]:
         blocks = m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]
         tokens += sum(260 if b["type"] == "image" else len(b.get("text", "")) / 3.5 for b in blocks)
-    price_in, price_out, _, _ = PRICES[params["model"]]
+    price_in, price_out = PRICES
     searches = sum(t.get("max_uses", 5) for t in params.get("tools", []) if t.get("name") == "web_search")
-    # shortcut: search results (input tokens) aren't counted ahead; the real cost is booked from usage afterwards
-    return (tokens * price_in + params["max_tokens"] * price_out) / 1e6 * (0.5 if batch else 1) + searches * SEARCH_PRICE
+    return (tokens * price_in + params["max_tokens"] * price_out) / 1e6 + searches * SEARCH_PRICE
 
 
-def usage_cost(model, usage, batch):
-    price_in, price_out, cache_read, cache_write = PRICES.get(model, PRICES[MODEL])
-    c = (usage.input_tokens * price_in + usage.output_tokens * price_out
-         + (getattr(usage, "cache_read_input_tokens", 0) or 0) * cache_read
-         + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * cache_write) / 1e6
-    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
-    return c * (0.5 if batch else 1) + searches * SEARCH_PRICE
+def usage_cost(resp):
+    u, price_in, price_out = resp.usage_metadata, *PRICES
+    out = (u.candidates_token_count or 0) + (u.thoughts_token_count or 0) if u else 0
+    c = ((u.prompt_token_count or 0) + (u.tool_use_prompt_token_count or 0) if u else 0) * price_in + out * price_out
+    gm = resp.candidates[0].grounding_metadata if resp.candidates else None
+    return c / 1e6 + len(getattr(gm, "web_search_queries", None) or []) * SEARCH_PRICE
 
 
-def record(con, channel, job, model, usage, batch, batch_id=None):
+def record(con, channel, job, resp):
+    u = resp.usage_metadata
     con.execute("INSERT INTO spend(ts, channel, job, model, batch_id, input_tokens, output_tokens, cost) "
-                "VALUES(?,?,?,?,?,?,?,?)", (time.time(), channel, job, model, batch_id, usage.input_tokens,
-                                            usage.output_tokens, usage_cost(model, usage, batch)))
+                "VALUES(?,?,?,?,?,?,?,?)", (time.time(), channel, job, resp.model_version or MODEL, None,
+                                            (u.prompt_token_count or 0) if u else 0,
+                                            (u.candidates_token_count or 0) + (u.thoughts_token_count or 0) if u else 0,
+                                            usage_cost(resp)))
 
 
 def client():
-    import anthropic
+    from google import genai
+    from google.genai import types
 
-    return anthropic.Anthropic(max_retries=4)
+    # Reads GEMINI_API_KEY. The retries ride out the free tier's per-minute limit and short outages.
+    return genai.Client(http_options=types.HttpOptions(timeout=600_000, retry_options=types.HttpRetryOptions(
+        attempts=5, initial_delay=5, max_delay=60, http_status_codes=[429, 500, 502, 503, 504])))
 
 
-def parse(msg):
-    """JSON from the reply; None on refusal, truncation, a paused search turn or unreadable output.
-    Replies that used web search are free text with citations (structured outputs can't be combined with
-    citations), so the JSON object is cut out of the text and the cited URLs are kept in "_sources"."""
-    if msg.stop_reason in ("refusal", "max_tokens", "pause_turn"):
+def _loose(schema):
+    """The schema without additionalProperties, which Gemini's JSON-schema subset may reject."""
+    if isinstance(schema, dict):
+        return {k: _loose(v) for k, v in schema.items() if k != "additionalProperties"}
+    return [_loose(v) for v in schema] if isinstance(schema, list) else schema
+
+
+def _gemini(params):
+    """Anthropic-style request -> (contents, config) for models.generate_content."""
+    from google.genai import types
+
+    contents = []
+    for m in params["messages"]:
+        blocks = m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]
+        parts = [types.Part.from_bytes(data=base64.b64decode(b["source"]["data"]), mime_type=b["source"]["media_type"])
+                 if b["type"] == "image" else types.Part.from_text(text=b["text"]) for b in blocks]
+        contents.append(types.Content(role="model" if m["role"] == "assistant" else "user", parts=parts))
+    out = params.get("output_config", {})
+    config = types.GenerateContentConfig(
+        system_instruction=params.get("system") or None, max_output_tokens=params["max_tokens"],
+        thinking_config=types.ThinkingConfig(thinking_level=out["effort"].upper()) if out.get("effort") else None,
+        tools=[types.Tool(google_search=types.GoogleSearch())] if params.get("tools") else None)
+    if "format" in out:
+        config.response_mime_type = "application/json"
+        config.response_json_schema = _loose(out["format"]["schema"])
+    return contents, config
+
+
+def parse(resp):
+    """JSON from the reply; None on a block, truncation or unreadable output.
+    Replies that used Google Search are free text (the prompt asks for JSON), so the JSON object is cut out of
+    the text, and the sites the answer was grounded on are kept in "_sources"."""
+    from google.genai import types
+
+    cand = resp.candidates[0] if resp.candidates else None
+    if cand is None or cand.finish_reason not in (None, types.FinishReason.STOP):
         return None
-    texts = [b for b in msg.content if b.type == "text"]
-    text = "".join(b.text for b in texts).strip()
+    text = "".join(p.text for p in (cand.content.parts if cand.content else None) or [] if p.text and not p.thought).strip()
     if not text:
         return None
     try:
@@ -83,61 +122,66 @@ def parse(msg):
             data = json.loads(text[start:end + 1]) if 0 <= start < end else None
         except json.JSONDecodeError:
             return None
-    if isinstance(data, dict):
-        urls = [c.url for b in texts for c in (getattr(b, "citations", None) or []) if getattr(c, "url", None)]
-        if urls:
-            data["_sources"] = list(dict.fromkeys(urls))[:5]
+    if isinstance(data, dict) and cand.grounding_metadata:
+        # Gemini's chunk URIs are short-lived redirect links, so the site names go in the description instead
+        sites = [c.web.domain or c.web.title for c in cand.grounding_metadata.grounding_chunks or [] if c.web]
+        if any(sites):
+            data["_sources"] = list(dict.fromkeys(s for s in sites if s))[:5]
     return data
 
 
+def call(con, channel, job, params):
+    contents, config = _gemini(params)
+    c = client()  # keep a reference: a garbage-collected Client closes its connection mid-call
+    resp = c.models.generate_content(model=params["model"], contents=contents, config=config)
+    record(con, channel, job, resp)
+    return parse(resp)
+
+
 def ask_now(con, channel, job, params):
-    """Immediate call (--now). Refusals fall back server-side to another model."""
-    if not allowed(con, job, estimate(params, False)):
+    """One call now. Gemini's rate limit counts as a cap: the job waits for the next run."""
+    from google.genai import errors
+
+    if not allowed(con, job, estimate(params)):
         raise BudgetExceeded(job)
-    msg = client().beta.messages.create(**params, betas=["server-side-fallback-2026-07-01"], fallbacks="default")
-    record(con, channel, job, msg.model, msg.usage, False)
-    return parse(msg)
+    try:
+        return call(con, channel, job, params)
+    except errors.APIError as e:
+        if e.code == 429:
+            raise BudgetExceeded(f"{job}: Gemini rate limit") from e
+        raise
 
 
 def submit(con, channel, items):
-    """Batch API (half price). items: [(custom_id, job, params)] -> (batch_id, custom_ids sent).
-    Items that would break a cap are left for the next run. The estimate is booked as a reservation
-    until results arrive, so parallel runs can't overspend."""
-    from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
-    from anthropic.types.messages.batch_create_params import Request
+    """Runs the jobs one by one (the free tier has no batch discount) and keeps the replies for collect(), like a
+    finished batch. items: [(custom_id, job, params)] -> (batch_id, custom_ids done). Items that would break a cap,
+    or meet Gemini's daily limit, an outage or a bad key, are left for the next run."""
+    from google.genai import errors
 
-    sent, reserve = [], 0.0
+    results = {}
     for cid, job, params in items:
-        r = estimate(params, True)
-        if allowed(con, job, reserve + r):
-            sent.append((cid, params))
-            reserve += r
-    if not sent:
+        if not allowed(con, job, estimate(params)):
+            continue
+        try:
+            results[cid] = call(con, channel, job, params)
+        except errors.APIError as e:
+            print(f"Gemini {job} {cid}: {e}")
+            if e.code != 400:
+                break
+            results[cid] = None  # this request itself is invalid: dropped, like a failed batch item
+    if not results:
         return None, []
-    batch = client().messages.batches.create(
-        requests=[Request(custom_id=cid, params=MessageCreateParamsNonStreaming(**p)) for cid, p in sent])
-    con.execute("INSERT INTO spend(ts, channel, job, model, batch_id, input_tokens, output_tokens, cost) "
-                "VALUES(?,?,'reserve',?,?,0,0,?)", (time.time(), channel, MODEL, batch.id, reserve))
-    return batch.id, [cid for cid, _ in sent]
+    batch_id = f"gemini-{time.time_ns()}"
+    dbm.put(con, f"results:{batch_id}", results)
+    return batch_id, list(results)
 
 
 def collect(con, channel, batch_id, jobs):
-    """Results of a finished batch {custom_id: dict | None}; None while it's still running."""
-    c = client()
-    if c.messages.batches.retrieve(batch_id).processing_status != "ended":
-        return None
-    con.execute("DELETE FROM spend WHERE job='reserve' AND batch_id=?", (batch_id,))
-    out = {}
-    for r in c.messages.batches.results(batch_id):
-        out[r.custom_id] = None
-        if r.result.type == "succeeded":
-            msg = r.result.message
-            record(con, channel, jobs.get(r.custom_id, "?"), msg.model, msg.usage, True, batch_id)
-            try:
-                out[r.custom_id] = parse(msg)
-            except json.JSONDecodeError:
-                pass
-    return out
+    """Replies kept by submit() {custom_id: dict | None}. They stay until the caller drops its batch: row,
+    so a crash while rendering them can be picked up again on the next run."""
+    con.execute("DELETE FROM kv WHERE key LIKE 'results:gemini-%' AND CAST(substr(key, 16) AS INTEGER) < ? "
+                "AND 'batch:' || substr(key, 9) NOT IN (SELECT key FROM kv)", (time.time_ns() - 3600 * 10**9,))
+    return dbm.get(con, f"results:{batch_id}", {})
 
 
 # ---------- prompts and schemas ----------

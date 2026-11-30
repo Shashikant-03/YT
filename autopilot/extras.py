@@ -1,5 +1,5 @@
 """Phase 4 extras: trend radar, best of the week, comment replies, translations, weekly report image, maintenance.
-All Claude work here runs through the Batch API as "extra" jobs, which stop at 80% of the spend caps."""
+All Gemini work here runs as "extra" jobs, which stop at 80% of the spend caps."""
 import json
 import re
 import shutil
@@ -54,7 +54,7 @@ def _traffic(text):
 
 def google_trends(geo, xml_text=None):
     """Today's hottest Google searches in a country, with their news headlines (Google's public Trends RSS feed).
-    Only used as a topic signal for Claude; nothing from it is published."""
+    Only used as a topic signal for Gemini; nothing from it is published."""
     import xml.etree.ElementTree as ET
 
     import requests
@@ -75,7 +75,7 @@ def google_trends(geo, xml_text=None):
 
 def trends(ch, con):
     """What's hot now: YouTube's most-popular charts and Google's hottest searches for the channel's regions, plus
-    the most-viewed videos of the last 36 h for its seed topics -> Claude picks today's topics (one batch job)."""
+    the most-viewed videos of the last 36 h for its seed topics -> Gemini picks today's topics."""
     searches = []
     for geo in ch.get("regions", []):
         try:

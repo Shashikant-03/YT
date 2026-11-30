@@ -6,7 +6,7 @@ Follow the parts in order. The whole setup takes about **2 hours**, once. After 
 - this laptop (the project is in `~/Documents/yt-autopilot`);
 - your phone, for verification codes;
 - a debit or credit card, for Oracle's identity check only, with no charge;
-- your Claude API credit.
+- nothing to pay for: the AI is Google Gemini's free tier.
 
 Do Parts 11–12 on **home Wi-Fi or a phone hotspot**. Office networks often block the connection to the server.
 
@@ -53,10 +53,10 @@ Still signed in as the channel account:
    ```
 
 ## Part 4 – Free API keys (15 min)
-**Claude** (writes titles, scripts, picks moments):
-1. Open https://console.anthropic.com → **Settings → API keys** → **Create key** → copy it (it starts with `sk-ant-`).
-2. Under **Billing**, check that your credit is there.
-3. Under **Settings → Limits**, set a **monthly spend limit of $20**. The tool also caps itself at $0.70/day and $20/30 days.
+**Gemini** (writes titles, scripts, picks moments; free, no card):
+1. Open https://aistudio.google.com/apikey, signed in with any Google account (the channel account is fine).
+2. Click **Create API key** → pick or create a project → copy the key.
+3. Leave billing **off** for that project: then it can never charge you. The free tier has daily limits; when they run out, the jobs wait for the next run. The tool also caps itself at $0.70/day and $20/30 days in case you ever switch billing on.
 
 **Pexels** (free stock footage for trends like football, where no reusable clips exist):
 1. Open https://www.pexels.com/api → sign up → **Your API key** → copy it.
@@ -90,7 +90,7 @@ nano secrets/env
 ```
 Paste this, fill in your values, delete the lines you don't use, then save (Ctrl+O, Enter, Ctrl+X):
 ```
-ANTHROPIC_API_KEY=sk-ant-...
+GEMINI_API_KEY=...
 PEXELS_API_KEY=...
 AUTOPILOT_EMAIL=you@gmail.com
 TELEGRAM_BOT_TOKEN=123456:ABC...
@@ -123,18 +123,20 @@ Everything except "Telegram" or "Email" (whichever you skipped) should be ✅ or
 ```bash
 .venv/bin/python -m autopilot songs
 ```
-This downloads about 30 free CC BY songs with their credits. Next, a free test render with no Claude spend:
+This downloads about 30 free CC BY songs with their credits. Next, a test render with no Gemini calls:
 ```bash
 AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs" --fake-ai
 ```
-It prints a path like `data/gaming/videos/1/short.mp4`; open it to watch. That video is a Creative Commons GTA clip. Then one **real** test, which costs about $0.05–0.30 of your Claude credit:
+It prints a path like `data/gaming/videos/1/short.mp4`; open it to watch. That video is a Creative Commons GTA clip. Then one **real** test, which uses one free Gemini request:
 ```bash
 AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs"
 ```
 A preview should reach your email and/or Telegram. Reply **NO**. Nothing uploads from the laptop: uploading runs only on the server.
 
-## Part 9 – Zapier: the free upload bridge (15 min)
-YouTube keeps videos uploaded by a brand-new app **private** until Google audits it (Part 10). Zapier's YouTube connection is already approved, so it uploads for us in the meantime.
+## Part 9 – Optional: a Zapier bridge while the audit is pending (15 min)
+**You can skip this part.** Uploads go straight to YouTube through the official YouTube Data API (`"upload_via": "api"`, the default), with no Zapier. The catch: YouTube keeps videos uploaded by a brand-new app **private** until Google audits it (Part 10).
+
+If you want public videos before the audit passes, Zapier's YouTube connection is already approved and can upload in the meantime. Do the steps below, then set `"upload_via": "zapier"` in `channels/gaming.json` and redeploy (Part 12).
 
 1. In https://drive.google.com (channel account), create a folder named exactly `autopilot-upload`.
 2. Put any short test video in it, e.g. `data/gaming/videos/1/short.mp4` from Part 8.
@@ -158,10 +160,10 @@ YouTube keeps videos uploaded by a brand-new app **private** until Google audits
 6. **Test action.** This really uploads the test video. Check YouTube Studio, then **delete that test video** there, and delete the test file from the Drive folder.
 7. **Publish** the Zap.
 
-The free plan allows 100 uploads a month. That's why the channel uses 3 upload slots a day.
+Zapier's free plan allows 100 uploads a month. That's why the channel uses 3 upload slots a day.
 
 ## Part 10 – Ask YouTube to approve the app (10 min, then you wait)
-This removes the need for Zapier later.
+Until this passes, videos uploaded through the API stay private.
 
 1. Publish the privacy policy:
    - Open `docs/privacy.md` in the project.
@@ -231,14 +233,14 @@ What happens next:
 ---
 
 ## Part 13 – What a normal day looks like
-- **Morning:** "Today's trends" (5 topics from YouTube charts and Google's hottest searches: news, hype, sports, games). For each one without free footage, Claude looks up the latest facts on the web before writing the Short.
+- **Morning:** "Today's trends" (5 topics from YouTube charts and Google's hottest searches: news, hype, sports, games). For each one without free footage, Gemini looks up the latest facts on the web before writing the Short.
 - **During the day:** previews. Look if you want, reply `NO` to stop a bad one, or ignore them.
 - **3 times a day (12:30, 18:30, 21:00 IST):** a video goes live and you get the YouTube link.
 - **Monday:** the weekly report image with views per day, subscribers vs 1,000 and watch hours vs 8,000, plus "make these next". The strategy updates itself.
-- **Daily:** an "alive" message with the queue, the Claude spend, and anything wrong (⚠️).
+- **Daily:** an "alive" message with the queue, the Gemini usage, and anything wrong (⚠️).
 - **Telegram commands:**
   - `/status` – what's queued and when it goes live
-  - `/budget` – Claude spend and how long the $100 lasts
+  - `/budget` – Gemini usage against the caps
   - `/ideas` – what to make next
   - `/pause` – stop everything
   - `/resume` – start again
@@ -254,11 +256,9 @@ journalctl -u 'autopilot@gaming_run' -n 50           # last log lines of a job (
 ```
 
 ## Part 15 – When YouTube approves the app (Part 10)
-1. On the laptop, open `channels/gaming.json` and change `"upload_via": "zapier"` to `"upload_via": "api"`.
-2. Run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
-3. In Zapier, turn the Zap **off**.
+New uploads are public from now on, with nothing to change. Videos uploaded while the audit was pending stay private: make them public in YouTube Studio if you want them.
 
-Uploads now go straight to YouTube, scheduled exactly, with no 100-a-month limit.
+If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to `"upload_via": "api"` in `channels/gaming.json`, run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`, and turn the Zap **off** in Zapier.
 
 ## Part 16 – Settings you can change (`channels/gaming.json`, then redeploy)
 | Setting | Now | Meaning |
@@ -266,7 +266,7 @@ Uploads now go straight to YouTube, scheduled exactly, with no 100-a-month limit
 | `auto_approve_minutes` | 60 | No reply for this long = it approves itself. `0` = no waiting, `null` = always wait for you |
 | `upload_slots` | 12:30, 18:30, 21:00 | Go-live times (IST). Keep 3 while using Zapier |
 | `stock_per_day` | 2 | Stock-footage trend Shorts per day |
-| `max_queue` | 6 | Stop making videos when this many are waiting (saves Claude money) |
+| `max_queue` | 6 | Stop making videos when this many are waiting (saves Gemini quota) |
 | `regions` | IN, US | Countries whose trends to follow |
 | `trend_seeds` | football, cricket, gaming… | Topics it also checks for fresh viral videos |
 | `language`, `voice`, `voice_lang` | en, am_michael | For Hindi: `hi`, `hm_omega`, `hi`, plus `"caption_font": "Noto Sans Devanagari"` |
@@ -285,9 +285,9 @@ Uploads now go straight to YouTube, scheduled exactly, with no 100-a-month limit
 | Login keeps expiring after a week | Part 3 step 5: the app must be **In production** |
 | "Access blocked" on login | You're signed in to the wrong Google account, or a Brand Account. Use the channel's own Gmail |
 | Videos sit in Drive and never upload | Check the Zap is **on** in Zapier and its last runs; the free plan may be out of tasks this month |
-| Uploaded video says "Locked: private" | You switched to `"upload_via": "api"` before the audit passed. Switch back to `zapier` |
+| Uploaded videos are private | Expected until the YouTube API audit (Part 10) passes. For public videos meanwhile, use the Zapier bridge (Part 9) |
 | No previews arriving | `doctor`: check Email/Telegram. Check spam for the email. The queue may be full (`/status`) |
-| "Claude budget cap reached" | Working as intended: it waits until the next day. Raise the caps in `secrets/env` only if you want to spend faster |
+| "Gemini budget cap or rate limit reached" | Working as intended: the free tier's daily limit ran out, and the jobs continue in the next runs |
 | Downloads fail with "Sign in to confirm you're not a bot" | YouTube is blocking the server: export YouTube cookies from your browser to `secrets/cookies.txt` and redeploy |
 | "Out of host capacity" at Oracle | Another availability domain, or try later (often early morning) |
 | Disk warning in the daily message | `ssh` in and run `.venv/bin/python -m autopilot maint`; old files are cleaned automatically |
@@ -297,7 +297,7 @@ Uploads now go straight to YouTube, scheduled exactly, with no 100-a-month limit
 | Item | Cost |
 |---|---|
 | Oracle server, Zapier, Pexels, ccMixter, Kaggle, Telegram, Gmail, Drive, YouTube APIs | $0 |
-| Claude (Opus 5.5, Batch API, incl. web research for trend Shorts at $0.01 a search) | ~$10–18 a month. Hard caps: $0.70/day and $20 per 30 days, so the $100 lasts at least 5 months |
+| Gemini (free tier, incl. Google Search research for trend Shorts) | $0 with billing off. Hard caps of $0.70/day and $20 per 30 days apply if you ever switch billing on |
 
 ## Rules the autopilot keeps (so the channel isn't deleted)
 - **Footage:** only Creative Commons clips, creators who gave written permission, your own footage, or Pexels stock.

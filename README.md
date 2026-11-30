@@ -7,16 +7,16 @@ You get a preview. If you don't reply within an hour, it posts by itself.
 
 ```
 trends : YouTube's most-popular charts + Google's hottest searches + most-viewed videos of the last 36 h
-         -> Claude picks 5 topics a day (news, hype like an upcoming movie, sports, games, viral)
+         -> Gemini picks 5 topics a day (news, hype like an upcoming movie, sports, games, viral)
 find   : Creative Commons clips for those topics (+ your own recordings from Drive)
-make   : CC clips  -> Claude picks moments, hooks, voice-over, titles -> Shorts + long compilations
-         no CC clip (football, movie hype...) -> Claude researches the topic on the web (2 searches),
+make   : CC clips  -> Gemini picks moments, hooks, voice-over, titles -> Shorts + long compilations
+         no CC clip (football, movie hype...) -> Gemini researches the topic with Google Search,
          writes the script -> stock footage (Pexels) + AI voice + captions + sources in the description
 songs  : free CC BY songs from ccMixter + weekly AI songs in trending styles (free Kaggle GPU), remixed
 ai clips: weekly ~10 short AI video clips of the week's trend visuals (Wan 2.1, free Kaggle GPU), used in
          stock Shorts before Pexels; those videos get YouTube's "altered or synthetic content" label automatically
 you    : preview in Telegram and/or email -> reply NO / pick a title, or ignore it
-upload : 60 min later it approves itself -> next slot (12:30, 18:30, 21:00 IST) -> thumbnail, captions, 5 languages
+upload : 60 min later it approves itself -> straight to YouTube (Data API) at the next slot (12:30, 18:30, 21:00 IST) -> thumbnail, captions, 5 languages
 learn  : daily stats -> weekly review rewrites the strategy -> report image + "make these next"
 ```
 
@@ -28,7 +28,7 @@ learn  : daily stats -> weekly review rewrites the strategy -> report image + "m
   - **Pexels** stock footage, free for commercial use.
 - **It catches re-uploads twice.**
   - Titles that look re-uploaded ("highlights", "full match", "episode", "trailer"...) are skipped.
-  - Claude checks every source for broadcaster logos, score bugs and other channels' watermarks. A channel caught once is blocked for good.
+  - Gemini checks every source for broadcaster logos, score bugs and other channels' watermarks. A channel caught once is blocked for good.
 - **No chart songs.** Labels claim the money or block the video. Songs come only from ccMixter (CC BY, credited) and AI songs, plus anything you add to `music/`.
 - **Audio rule:** clip audio that is only game or sound effects stays. If there is music or someone talking, it gets one of our songs.
 - **Other safeguards:**
@@ -36,9 +36,11 @@ learn  : daily stats -> weekly review rewrites the strategy -> report image + "m
   - no copied titles;
   - credit lines are always added;
   - stock Shorts state only facts from the trending videos themselves.
-- **Claude budget (hard caps):**
-  - $0.70 per 24 h and $20 per 30 days, so $100 lasts at least 5 months. The most it can spend in any 15 days is $10.50.
-  - When too many videos are waiting, it stops making new ones, so no money goes to videos the upload slots can't take.
+- **AI (Google Gemini, free tier, $0):**
+  - No Claude or other paid AI needed: one free Gemini API key from Google AI Studio, with no card.
+  - The free tier has daily request limits. When they run out, the jobs wait for the next run instead of failing.
+  - Hard caps stay in place in case you ever switch on billing: $0.70 per 24 h and $20 per 30 days, counted at paid-tier prices.
+  - When too many videos are waiting, it stops making new ones, so no quota goes to videos the upload slots can't take.
 
 ## One-time setup (about 1 hour, then nothing)
 
@@ -60,10 +62,10 @@ Accounts and logins need you once; after that everything runs by itself.
 5. Submit the **YouTube API audit form**: https://support.google.com/youtube/contact/yt_api_form
    - Say it's a personal tool for your own channel.
    - For the privacy policy, publish `docs/privacy.md` (for example as a Google Doc via File → Share → Publish to web) and paste the link.
-   - When the audit passes, set `"upload_via": "api"` in `channels/gaming.json`.
+   - Uploads go straight to YouTube through the Data API (`"upload_via": "api"`, the default). **Until the audit passes, YouTube keeps those videos private.**
 
-### 3. Zapier (free): uploads until the audit passes
-YouTube keeps videos uploaded by an unaudited app private, but Zapier's YouTube app is approved.
+### 3. Optional: Zapier bridge while the audit is pending
+Skip this unless you need public videos before the audit passes. YouTube keeps videos uploaded by an unaudited app private, but Zapier's YouTube app is approved. To use it, set `"upload_via": "zapier"` in `channels/gaming.json`, and switch back to `api` when the audit passes.
 
 1. In the channel's Google Drive, create a folder named `autopilot-upload`.
 2. In Zapier, create a Zap:
@@ -78,10 +80,10 @@ YouTube keeps videos uploaded by an unaudited app private, but Zapier's YouTube 
    - Made for kids = No
 4. Test, then **Publish**.
 
-The free plan allows 100 uploads a month, which is why there are 3 upload slots a day.
+Zapier's free plan allows 100 uploads a month, which is why there are 3 upload slots a day.
 
 ### 4. Free API keys (2 minutes each)
-- **Claude:** on console.anthropic.com, create an API key. Under Settings → Limits, set $20 a month.
+- **Gemini (free):** on aistudio.google.com/apikey, signed in with any Google account, click **Create API key**. No card needed.
 - **Pexels** (stock footage for trends without CC clips): pexels.com/api → your API key.
 - **Kaggle** (optional, weekly AI songs): kaggle.com → Settings → API → **Create New Token**. That downloads `kaggle.json`, which holds your username and key. Without it you still get ccMixter songs.
 
@@ -101,7 +103,7 @@ The free plan allows 100 uploads a month, which is why there are 3 upload slots 
 
 ### 6. `secrets/env`
 ```
-ANTHROPIC_API_KEY=sk-ant-...
+GEMINI_API_KEY=...
 PEXELS_API_KEY=...
 AUTOPILOT_EMAIL=you@gmail.com
 TELEGRAM_BOT_TOKEN=123:abc          # optional
@@ -131,7 +133,7 @@ AUTOPILOT_TOTAL_BUDGET=100
 | Job | When | What |
 |---|---|---|
 | find | every 3 h | Creative Commons clips for today's trends (at most 6 searches per run: YouTube allows 100 a day) |
-| run | hourly | analyse, Claude plans (Batch API, half price), render, previews |
+| run | hourly | analyse, Gemini plans, render, previews |
 | upload | every 5 min | email replies, approve-by-itself, uploads, thumbnails/captions |
 | stats | 00:30 (06:00 IST) | YouTube Analytics + today's trend topics |
 | review | Mon 01:30 | weekly strategy review, report image, best-of-the-week video |

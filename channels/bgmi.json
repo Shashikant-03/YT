@@ -24,7 +24,7 @@
     "21:00"
   ],
   "timezone": "Asia/Kolkata",
-  "upload_via": "zapier",
+  "upload_via": "api",
   "drive_folders": {
     "inbox": "autopilot-bgmi-inbox",
     "upload": "autopilot-bgmi-upload",

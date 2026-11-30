@@ -2,6 +2,8 @@ import json
 import time
 from types import SimpleNamespace
 
+from google.genai.types import FinishReason
+
 from autopilot import brain
 from autopilot import db as dbm
 
@@ -42,30 +44,74 @@ def test_cap_math_15_days():
     assert round(daily * 15, 2) <= 10.50
 
 
-def test_estimate_counts_images_and_batch_discount():
+def test_estimate_counts_images():
     params = {"model": brain.MODEL, "max_tokens": 1000, "system": "x" * 350,
               "messages": [{"role": "user", "content": [{"type": "text", "text": "y" * 350},
                                                          {"type": "image", "source": {}}]}]}
-    full = brain.estimate(params, batch=False)
-    assert abs(full - ((100 + 100 + 260) * 4 + 1000 * 20) / 1e6) < 1e-9  # system + text + one image
-    assert abs(brain.estimate(params, batch=True) - full / 2) < 1e-12
+    assert abs(brain.estimate(params) - ((100 + 100 + 260) * 0.5 + 1000 * 3) / 1e6) < 1e-9  # system + text + one image
+
+
+def reply(text, finish=FinishReason.STOP, sites=(), searches=()):
+    chunks = [SimpleNamespace(web=SimpleNamespace(domain=d, title=d)) for d in sites]
+    gm = SimpleNamespace(grounding_chunks=chunks, web_search_queries=list(searches)) if sites or searches else None
+    parts = [SimpleNamespace(text="thinking...", thought=True)] + [SimpleNamespace(text=t, thought=None) for t in text]
+    usage = SimpleNamespace(prompt_token_count=1_000_000, candidates_token_count=50_000, thoughts_token_count=50_000,
+                            tool_use_prompt_token_count=None)
+    return SimpleNamespace(candidates=[SimpleNamespace(finish_reason=finish, content=SimpleNamespace(parts=parts),
+                                                       grounding_metadata=gm)],
+                           usage_metadata=usage, model_version="gemini-x")
 
 
 def test_usage_cost():
-    u = SimpleNamespace(input_tokens=1_000_000, output_tokens=100_000, cache_read_input_tokens=0, cache_creation_input_tokens=0)
-    assert brain.usage_cost("claude-opus-5-5", u, batch=False) == 4.0 + 2.0
-    assert brain.usage_cost("claude-opus-5-5", u, batch=True) == 3.0
-    assert brain.usage_cost("some-fallback-model", u, batch=False) == 6.0  # unknown models priced as Opus
-
-
-def msg(stop, text):
-    return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="text", text=text)])
+    assert abs(brain.usage_cost(reply(["{}"])) - (0.5 + 0.3)) < 1e-9  # thinking is billed as output
+    assert abs(brain.usage_cost(reply(["{}"], searches=["a", "b"])) - (0.8 + 2 * brain.SEARCH_PRICE)) < 1e-9
 
 
 def test_parse():
-    assert brain.parse(msg("end_turn", '{"a": 1}')) == {"a": 1}
-    assert brain.parse(msg("refusal", '{"a": 1}')) is None
-    assert brain.parse(msg("max_tokens", '{"a"')) is None
+    assert brain.parse(reply(['{"a": 1}'])) == {"a": 1}  # the thought part is left out
+    assert brain.parse(reply(['{"a": 1}'], FinishReason.SAFETY)) is None
+    assert brain.parse(reply(['{"a"'], FinishReason.MAX_TOKENS)) is None
+    assert brain.parse(SimpleNamespace(candidates=[])) is None  # prompt blocked
+
+
+def test_request_becomes_gemini_call():
+    req = brain._obj({"ok": brain.B})
+    params = {"model": brain.MODEL, "max_tokens": 900, "system": "sys",
+              "messages": [{"role": "user", "content": [
+                  {"type": "text", "text": "hi"},
+                  {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "AAEC"}}]}],
+              "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": {"type": "object", "properties": {"x": req}}}}}
+    contents, config = brain._gemini(params)
+    assert [p.text for p in contents[0].parts][:1] == ["hi"] and contents[0].parts[1].inline_data.data == b"\x00\x01\x02"
+    assert config.system_instruction == "sys" and config.max_output_tokens == 900
+    assert config.thinking_config.thinking_level == "MEDIUM" and config.tools is None
+    assert config.response_mime_type == "application/json"
+    assert "additionalProperties" not in json.dumps(config.response_json_schema)
+    _, config = brain._gemini({"model": brain.MODEL, "max_tokens": 9, "messages": [{"role": "user", "content": "x"}],
+                               "tools": [brain.WEB_SEARCH]})
+    assert config.tools[0].google_search is not None and config.response_json_schema is None
+
+
+def test_submit_keeps_replies_and_leaves_rest_on_rate_limit(monkeypatch):
+    from google.genai import errors
+
+    con = con_with()
+    answers = {"a": {"ok": 1}, "b": errors.ClientError(400, {"error": {"message": "bad"}}),
+               "c": errors.ClientError(429, {"error": {"message": "quota"}}), "d": {"ok": 4}}
+
+    def fake_call(con, channel, job, params):
+        a = answers[params["id"]]
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    monkeypatch.setattr(brain, "call", fake_call)
+    p = {"model": brain.MODEL, "max_tokens": 10, "messages": [{"role": "user", "content": "x"}]}
+    batch_id, sent = brain.submit(con, "ch", [(k, "plan_source", dict(p, id=k)) for k in "abcd"])
+    assert sent == ["a", "b"]  # b was invalid (dropped), c hit the limit, so c and d wait for the next run
+    dbm.put(con, f"batch:{batch_id}", {"jobs": {}})
+    assert brain.collect(con, "ch", batch_id, {}) == {"a": {"ok": 1}, "b": None}
+    assert brain.collect(con, "ch", batch_id, {}) == {"a": {"ok": 1}, "b": None}  # still there until the batch row goes
 
 
 def walk(schema):
