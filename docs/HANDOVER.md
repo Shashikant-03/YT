@@ -105,7 +105,12 @@ Telegram: `/status`, `/budget`, `/ideas`, `/pause`, `/resume`, `/skip N`, approv
   - Above the limits on Pay As You Go: $0.01 per OCPU-hour, $0.0015 per GB-hour.
   - Idle servers (7 days with CPU p95, network and memory all below 20%) "may be reclaimed"; the docs don't say whether Pay As You Go is exempt.
   - gemma3:4b (the optional Ollama model) fits in 12 GB.
-- Not verifiable by automated fetch: Kaggle GPU quota, Tailscale. Check them in a browser.
+- Kaggle (docs/notebooks and docs/efficient-gpu-usage, read in headless Chrome because the pages need JavaScript):
+  - Quota: "resets weekly and is 30 hours or sometimes higher depending on demand and resources".
+  - Each run: "12 hours execution time for CPU and GPU notebook sessions", 20 GB of saved output.
+  - Hardware: the docs still list the P100, but Kaggle's own CLI (2.2.5) marks `NvidiaTeslaP100` retired: "Sessions run on the default GPU (NvidiaTeslaT4) instead". Our kernels set no `machine_shape`, so they get the T4 default, which the vLLM backend of the song job needs anyway (it doesn't run on a P100).
+  - Our usage, estimated rather than measured: 30 ACE-Step songs plus 10 Wan 2.1 clips (480×832, 81 frames) is roughly 2–4 GPU-hours a week. Each job runs alone, well under 12 hours.
+- Not verifiable by automated fetch: Tailscale. Check it in a browser.
 - tryselects.com (Selects, by Cutback Corporation) is an AI video editor, not hosting or free API credits. Its free plan has no AI credits, its terms prohibit "bots, scripts or abnormal API usage" and take a perpetual licence to train on your content, so it doesn't fit a fully automated, free pipeline. Not integrated.
 
 ## Needed from the owner to deploy

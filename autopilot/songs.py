@@ -132,7 +132,7 @@ def kaggle_ready():
 
 
 def kaggle_start(con, styles, per_style=6):
-    """Push the generator notebook; Kaggle runs it on a free GPU (~30 GPU-hours a week)."""
+    """Push the generator notebook; Kaggle runs it on a free T4 (the free quota is ~30 GPU-hours a week)."""
     jobs = [s for s in styles for _ in range(per_style)][:30]
     d = Path(tempfile.mkdtemp())
     (d / "gen.py").write_text(GEN % {"styles": json.dumps(jobs)})

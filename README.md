@@ -85,7 +85,7 @@ Everything below is free for this use. Checked on the providers' own pages on 20
 | Google Drive and Gmail APIs | backups, preview emails | $0: the standard tier "never produces charges" |
 | Pexels API (optional) | stock footage | $0, 200 requests an hour and 20,000 a month. **New keys are paused for now**; without one, stock-footage Shorts are skipped |
 | ccMixter | songs | $0, CC BY tracks only, credited in every description |
-| Kaggle (optional) | weekly AI songs and clips on a free GPU | $0 (weekly GPU quota not verified) |
+| Kaggle (optional) | weekly AI songs and clips on a free GPU | $0. 30 GPU-hours a week ("sometimes higher"), up to 12 hours per run, on 2 × T4 (the P100 is retired). The two weekly jobs use roughly 2–4 hours |
 | Telegram Bot API (optional) | previews and control | $0 |
 | GitHub and GitHub Actions | code, tests, self-update | $0 for a public repository |
 
