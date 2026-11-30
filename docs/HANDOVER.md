@@ -100,7 +100,12 @@ Telegram: `/status`, `/budget`, `/ideas`, `/pause`, `/resume`, `/skip N`, approv
 - YouTube: "Videos uploaded from unverified API projects are not restricted to private viewing mode"; uploads have their own quota of 100 a day. So the audit and Zapier are no longer needed; private stays the default only for checking the first uploads.
 - Pexels: "New API key issuance is currently paused". Stock-footage Shorts need a key; the rest of the channel doesn't.
 - Gemini free tier: no Google Search grounding; free-tier content may be used by Google to improve its products; per-day limits are shown only inside AI Studio.
-- Not verifiable by automated fetch: Oracle Always Free limits (403), Kaggle GPU quota, Tailscale. Check them in a browser.
+- Oracle Always Free (docs.oracle.com, Always Free Resources page): A1 is now "the first 1,500 OCPU hours and 9,000 GB hours per month … equivalent to 2 OCPUs and 12 GB of memory". It was 4 and 24 until 15 June 2026; Oracle's price-list API (updated 2026-11-02) still shows the old 3,000 / 18,000 hours. SETUP now says 2 OCPUs / 12 GB, which is free under either reading.
+  - Other limits: 200 GB of block storage, 10 TB of outbound data a month.
+  - Above the limits on Pay As You Go: $0.01 per OCPU-hour, $0.0015 per GB-hour.
+  - Idle servers (7 days with CPU p95, network and memory all below 20%) "may be reclaimed"; the docs don't say whether Pay As You Go is exempt.
+  - gemma3:4b (the optional Ollama model) fits in 12 GB.
+- Not verifiable by automated fetch: Kaggle GPU quota, Tailscale. Check them in a browser.
 - tryselects.com (Selects, by Cutback Corporation) is an AI video editor, not hosting or free API credits. Its free plan has no AI credits, its terms prohibit "bots, scripts or abnormal API usage" and take a perpetual licence to train on your content, so it doesn't fit a fully automated, free pipeline. Not integrated.
 
 ## Needed from the owner to deploy

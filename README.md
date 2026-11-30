@@ -77,7 +77,7 @@ Everything below is free for this use. Checked on the providers' own pages on 20
 
 | Service | Used for | Cost and limits |
 |---|---|---|
-| Oracle Cloud Always Free | the server (Ampere A1, Ubuntu 24.04) | $0 within the Always Free limits. Oracle's page refuses automated checks: confirm the A1 limits at oracle.com/cloud/free when you sign up |
+| Oracle Cloud Always Free | the server (Ampere A1, Ubuntu 24.04) | $0 for **2 OCPUs and 12 GB** (halved from 4 and 24 on 15 June 2026), 200 GB of disk and 10 TB of outbound data a month. Above that, on a Pay As You Go account: $0.01 per OCPU-hour and $0.0015 per GB-hour. Idle servers can be reclaimed after 7 days |
 | Google Gemini API | AI | $0 on the free tier; per-day limits are shown in AI Studio. On the free tier Google may use prompts to improve its products |
 | Claude API (optional) | AI, first choice | Opus 5.5: $4 / $20 per million input / output tokens, half price in batches, web search $10 per 1,000. Capped by the tool |
 | Ollama (optional) | local AI | $0, uses the server's CPU |

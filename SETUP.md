@@ -190,8 +190,10 @@ Google's docs no longer require the audit for public uploads (Part 9), and the d
 1. Sign up at https://signup.cloud.oracle.com.
    - **Home region:** pick one near you with free ARM capacity, e.g. *India South (Hyderabad)* or *India West (Mumbai)*. It can't be changed later, and free servers only exist in the home region.
    - Card: used for verification only. Some debit cards fail; a credit card works more often.
-2. After sign-up: **Billing & Cost Management → Upgrade and Manage Payment → Upgrade to Pay As You Go**.
-   - It stays **$0** inside the Always Free limits, and it stops Oracle reclaiming an idle server.
+2. Optional: **Billing & Cost Management → Upgrade and Manage Payment → Upgrade to Pay As You Go**.
+   - Oracle charges nothing inside the Always Free limits after upgrading, and a paid account gets support and more server capacity ("Out of host capacity" happens less).
+   - Oracle can reclaim an Always Free server it deems idle for 7 days (CPU below 20% at the 95th percentile, network below 20%, memory below 20%). Oracle's docs don't say whether upgrading exempts you; users report it does.
+   - Upgrading may put a temporary authorisation hold on your card.
 3. **Billing & Cost Management → Budgets → Create budget**: amount `1`, alert at 100%, your email. You'll hear about any charge immediately.
 4. Copy your SSH key. Run this on the laptop and copy the whole line it prints:
    ```bash
@@ -200,7 +202,8 @@ Google's docs no longer require the audit for public uploads (Part 9), and the d
 5. **Compute → Instances → Create instance**:
    - Name: `autopilot`.
    - **Image:** Change image → **Canonical Ubuntu 24.04**.
-   - **Shape:** Change shape → **Ampere** → **VM.Standard.A1.Flex** → **4 OCPUs, 24 GB memory**.
+   - **Shape:** Change shape → **Ampere** → **VM.Standard.A1.Flex** → **2 OCPUs, 12 GB memory**.
+     - That's the whole free allowance since 15 June 2026 (it was 4 and 24). Anything bigger is billed on a Pay As You Go account: 4 OCPUs and 24 GB would cost about $28 a month.
    - Networking: defaults. "Assign a public IPv4 address" must be **on**.
    - **Add SSH keys:** "Paste public keys" → paste the line from step 4.
    - **Boot volume:** "Specify a custom boot volume size" → **150 GB**.
