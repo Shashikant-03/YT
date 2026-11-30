@@ -2,7 +2,7 @@
 Description=YT autopilot backup, cleanup, heartbeat (daily) for %i
 
 [Timer]
-OnCalendar=*-*-* 22:45:00
+OnCalendar=*-*-* 04:15:00 Asia/Kolkata
 Persistent=true
 RandomizedDelaySec=60
 Unit=autopilot@%i_maint.service

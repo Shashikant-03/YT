@@ -7,7 +7,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from . import aiclips, bot, brain, clipper, extras, mail, pipeline, render, songs, source, stock, youtube
+from . import aiclips, bot, brain, clipper, dashboard, extras, mail, pipeline, render, songs, source, stock, youtube
 from . import db as dbm
 from .config import DATA, FFMPEG, MODELS, ROOT, channel, load_env, workdir
 
@@ -39,7 +39,7 @@ UNLOCKED = {"login", "doctor", "allow", "campaign"}
 def lock(ch, cmd):
     """An exclusive lock per channel and job (one for the bot), held until the process exits, so a timer and a
     manual run never do the same job twice at once. None if another process holds it."""
-    name = "bot" if cmd == "bot" else f"{ch['name']}-{LOCK_AS.get(cmd, cmd)}"
+    name = cmd if cmd in ("bot", "dashboard") else f"{ch['name']}-{LOCK_AS.get(cmd, cmd)}"
     (DATA / "locks").mkdir(parents=True, exist_ok=True)
     f = open(DATA / "locks" / f"{name}.lock", "w")
     try:
@@ -126,8 +126,11 @@ def doctor(ch, con):
         optional("Telegram", False, "previews go by email only")
     optional("Email approval", bool(mail.recipient(ch)), "set AUTOPILOT_EMAIL in secrets/env")
     if not bot.configured() and not mail.recipient(ch):
-        ok = False
-        print("❌ Previews: set up Telegram or email, or videos go out unseen")
+        if ch.get("auto_approve_minutes") is not None:
+            ok = False
+            print("❌ Previews: automatic mode with no Telegram or email means videos go out unseen")
+        else:
+            print("ℹ️  Previews: no Telegram or email; approve each video in the dashboard")
     optional("Pexels (stock footage for any trend)", stock.ready(), "set PEXELS_API_KEY")
     optional("Kaggle (weekly AI songs)", songs.kaggle_ready(), "set KAGGLE_USERNAME and KAGGLE_KEY")
     check("disk", disk)
@@ -160,6 +163,7 @@ def main():
     t.add_argument("--fake-ai", action="store_true")
     sub.add_parser("upload", help="upload approved videos that are due")
     sub.add_parser("bot", help="run the Telegram bot (long-running)")
+    sub.add_parser("dashboard", help="web dashboard on 127.0.0.1 (long-running; open it through an SSH tunnel)")
     sub.add_parser("stats", help="daily: pull YouTube Analytics, then the trend radar")
     rv = sub.add_parser("review", help="weekly: AI review -> strategy.json + ideas + report, then best-of-the-week")
     rv.add_argument("--now", action="store_true")
@@ -200,6 +204,8 @@ def main():
             pipeline.upload(ch, con)
         elif args.cmd == "bot":
             bot.run_forever(con)
+        elif args.cmd == "dashboard":
+            dashboard.serve()
         elif args.cmd == "stats":
             print(pipeline.stats(ch, con))
             extras.trends(ch, con)

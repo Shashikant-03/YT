@@ -2,7 +2,7 @@
 Description=YT autopilot stats (daily) for %i
 
 [Timer]
-OnCalendar=*-*-* 00:30:00
+OnCalendar=*-*-* 06:00:00 Asia/Kolkata
 Persistent=true
 RandomizedDelaySec=60
 Unit=autopilot@%i_stats.service

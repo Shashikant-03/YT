@@ -1,20 +1,22 @@
-# Handover: Claude + Gemini, direct YouTube uploads, Oracle deployment
+# Handover: Claude + Gemini, direct YouTube uploads, dashboard, self-updating server
 
-Branch `feature/gemini-direct-youtube-deployment`. Status on 2026-11-30: **code done and tested on a laptop; not deployed.** Deployment needs an Oracle VM and the account logins listed at the end.
+Status on 2026-11-30: **code done, tested on a laptop and on GitHub Actions, merged to `main`; not deployed.** Deployment needs an Oracle VM and the account logins listed at the end.
 
 ## Architecture
 
 ```
             Oracle VM (Ubuntu 24.04, ARM) - systemd only, no open ports besides SSH
  ┌──────────────────────────────────────────────────────────────────────────────┐
- │ timers (Persistent=true: missed runs catch up after a reboot)                │
+ │ timers, Asia/Kolkata (Persistent=true: missed runs catch up after a reboot)  │
  │  find 3h ─ run 1h ─ upload 5min ─ stats ─ review ─ comments ─ songs ─ maint  │
+ │  update 1h: git main from GitHub, only commits whose check passed            │
  │      │ each: autopilot@<channel>_<job>.service (oneshot) + a per-job lock    │
  │      ▼                                                                       │
  │  autopilot (Python) ── data/autopilot.db (SQLite, WAL) ── data/<ch>/videos   │
  │      │   brain.py: AI_ORDER = claude → gemini → ollama (each if configured)  │
  │      │   render: ffmpeg, Kokoro voice, Whisper captions, YAMNet audio check  │
- │  autopilot-bot.service (Restart=always): Telegram, obeys TELEGRAM_CHAT_ID    │
+ │  autopilot-dashboard.service (Restart=always): 127.0.0.1:8080, SSH tunnel    │
+ │  autopilot-bot.service (only with Telegram): obeys TELEGRAM_CHAT_ID          │
  └──────┬───────────────┬───────────────┬──────────────┬─────────────┬─────────┘
         │               │               │              │             │
    Anthropic API   Gemini API     YouTube Data API   Drive/Gmail   Pexels, ccMixter,
@@ -35,11 +37,14 @@ Flow per video: trends → find CC/own/Pexels footage → analyse → AI plan �
 | Privacy | Public | `"youtube_privacy": "private"` by default; `public` only after the API audit. |
 | Duplicates | - | An upload that didn't finish cleanly is looked up on the channel before any retry, so a crash can't upload twice. Each job takes an exclusive lock per channel (`data/locks/`), so a manual run and a timer never overlap. |
 | Approval | Auto-approve after 60 min | Manual (mode B) by default: `auto_approve_minutes: null`. A number switches to automatic (mode A). |
+| Dashboard | none | `autopilot/dashboard.py` (standard library only): status, jobs, videos with Approve/Skip/Redo/title, source channels, AI spend, disk, backups, events. 127.0.0.1 only, per-start form token, Host check, media only from `data/`. Telegram and email are optional. |
+| Server updates | `deploy.sh` rsync from the laptop | The server clones GitHub `main`; `autopilot-update.timer` moves it hourly to the newest commit whose GitHub check passed, re-runs setup and sends a message. No laptop after setup. |
+| Timers | UTC on the server clock | Pinned to `Asia/Kolkata`, same moments as before (verified over 12 runs each). |
 | Config | - | `.env.example` (placeholders only), copied to `secrets/env`. |
 | CI | - | `.github/workflows/tests.yml`: tests, ruff (syntax/undefined names), secret scan, JSON check. No auto-deploy. |
 | Server | - | `setup.sh` installs Ollama only when `OLLAMA_MODEL` is set (listens on 127.0.0.1). |
 
-Modified: `autopilot/brain.py`, `__main__.py`, `pipeline.py`, `youtube.py`, `bot.py`, `extras.py`, `clipper.py`, `aiclips.py`, `channels/*.json`, `requirements.txt`, `deploy/setup.sh`, `README.md`, `SETUP.md`, `docs/privacy.md`, `.gitignore`, tests. New: `.env.example`, `.github/workflows/tests.yml`, `tests/test_upload.py`, this file.
+Modified: `autopilot/brain.py`, `__main__.py`, `pipeline.py`, `youtube.py`, `bot.py`, `extras.py`, `db.py`, `clipper.py`, `aiclips.py`, `channels/*.json`, `requirements.txt`, `deploy/setup.sh`, `deploy/deploy.sh`, `deploy/slim.sh`, `deploy/systemd/*.timer`, `README.md` (rewritten), `SETUP.md`, `docs/privacy.md`, `.gitignore`, tests. New: `autopilot/dashboard.py`, `deploy/update.sh`, `deploy/systemd/autopilot-dashboard.service`, `autopilot-update.service/.timer`, `LICENSE` (MIT), `.env.example`, `.github/workflows/tests.yml`, `tests/test_upload.py`, `tests/test_dashboard.py`, `tests/conftest.py`, this file.
 
 ## Environment variables (`secrets/env`, see `.env.example`)
 
@@ -49,7 +54,7 @@ Modified: `autopilot/brain.py`, `__main__.py`, `pipeline.py`, `youtube.py`, `bot
 
 | Test | How | Result |
 |---|---|---|
-| Unit tests (72) | pytest, all external services faked | pass |
+| Unit tests (76) | pytest, all external services faked; on this laptop and on GitHub Actions (Ubuntu 24.04) | pass |
 | Original Claude tests | unchanged from `af1bf61` | pass |
 | Gemini request shape | real `google-genai` SDK against a local fake server, all four job types | correct body: system prompt, schema, thinking level, images, Search only on the paid tier; caught and fixed a client-lifetime bug |
 | Provider chain | Claude error / cap → Gemini; all rate-limited → job waits; Claude batch + Gemini for what doesn't fit | pass (faked APIs) |
@@ -57,8 +62,11 @@ Modified: `autopilot/brain.py`, `__main__.py`, `pipeline.py`, `youtube.py`, `bot
 | FFmpeg render | static ffmpeg 7, real models; `try --fake-ai` on a generated 90 s video | 1080×1920 H.264/AAC 25 s Short, captions, Kokoro voice, thumbnail; preview waits for approval |
 | Songs | `autopilot songs` against ccMixter | 30 CC BY tracks with credits |
 | Backup restore | snapshot like `maint`, restore, compare | integrity ok, all row counts equal, no secrets inside |
-| CI checks | ruff, secret scan, JSON | pass locally |
-| **Not tested** | real Gemini/Claude calls (no keys), Google OAuth, a real YouTube upload, Telegram, email, the Oracle VM, reboot recovery on the VM | need the accounts below |
+| CI checks | ruff, secret scan, JSON | pass on GitHub Actions |
+| Dashboard | real server: escaping, Host check, form token, approve/pause, media path guard; headless Chrome screenshot | pass |
+| systemd units | `systemd-analyze verify` on every unit after placeholder substitution; `systemd-analyze calendar` for every timer | valid; IST timers fire at the same 12 next moments as the old UTC ones |
+| Shell scripts | shellcheck | clean |
+| **Not tested** | real Gemini/Claude calls (no keys), Google OAuth, a real YouTube upload, Telegram, email, the Oracle VM, the self-update on a real server, reboot recovery on the VM | need the accounts below |
 
 ## Security
 
@@ -74,7 +82,7 @@ $0 with Gemini's free tier, Oracle Always Free, Pexels, ccMixter, Kaggle, Telegr
 
 ## Backups and recovery
 
-- Daily `maint` (22:45 UTC): consistent SQLite snapshot → Drive folder `autopilot-backup` (`autopilot-<channel>.db`, replaced each day; Drive keeps old versions).
+- Daily `maint` (04:15 IST): consistent SQLite snapshot → Drive folder `autopilot-backup` (`autopilot-<channel>.db`, replaced each day; Drive keeps old versions).
 - Restore: `sudo systemctl stop 'autopilot-*'`, download the file from Drive, copy it to `~/yt-autopilot/data/autopilot.db`, `sudo systemctl start autopilot-bot.service`, `sh deploy/setup.sh` (re-enables timers), `python -m autopilot doctor`.
 - Reboot: timers are enabled and `Persistent=true`; the bot has `Restart=always`. Crash mid-job: the next timer run repeats it (AI replies are kept until rendered; uploads are checked before retrying). AI outage or quota: jobs wait for the next run. YouTube upload failure: retried every 5 min with a Telegram message.
 
@@ -85,13 +93,20 @@ Telegram: `/status`, `/budget`, `/ideas`, `/pause`, `/resume`, `/skip N`, approv
 ## Not built, and why
 
 - **Docker**: the repo already uses systemd for restarts, boot start and schedules; Docker would add a layer without a gain on one VM.
-- **Web dashboard**: none existed; Telegram `/status`, `/budget` and the daily message cover it without exposing a port.
-- **Timers in IST**: they are written in UTC but fire at the documented IST times; upload slots and "today" already use Asia/Kolkata.
+- **A public dashboard URL**: kept on 127.0.0.1 behind SSH, so there's nothing to secure with HTTPS or passwords on the open internet.
+
+## Findings from the price check (2026-11-30, official pages)
+
+- YouTube: "Videos uploaded from unverified API projects are not restricted to private viewing mode"; uploads have their own quota of 100 a day. So the audit and Zapier are no longer needed; private stays the default only for checking the first uploads.
+- Pexels: "New API key issuance is currently paused". Stock-footage Shorts need a key; the rest of the channel doesn't.
+- Gemini free tier: no Google Search grounding; free-tier content may be used by Google to improve its products; per-day limits are shown only inside AI Studio.
+- Not verifiable by automated fetch: Oracle Always Free limits (403), Kaggle GPU quota, Tailscale. Check them in a browser.
+- tryselects.com (Selects, by Cutback Corporation) is an AI video editor, not hosting or free API credits. Its free plan has no AI credits, its terms prohibit "bots, scripts or abnormal API usage" and take a perpetual licence to train on your content, so it doesn't fit a fully automated, free pipeline. Not integrated.
 
 ## Needed from the owner to deploy
 
 1. Oracle Cloud account and an A1.Flex VM (card and identity check: owner only) → `ubuntu@<IP>`.
 2. Free Gemini key; optional Claude key; Pexels key; Telegram bot token + chat id and/or `AUTOPILOT_EMAIL`.
 3. Google Cloud OAuth client JSON, then one browser login: `python -m autopilot login`.
-4. YouTube API audit form (SETUP Part 10); until it passes, uploads stay private.
-5. Then: `sh deploy/deploy.sh ubuntu@<IP>` from a home network, `doctor` all ✅, one private upload checked in YouTube Studio, one reboot test.
+4. Optional: YouTube API audit form (SETUP Part 10), only if uploads turn out locked to private or you need more quota.
+5. Then: `sh deploy/deploy.sh ubuntu@<IP>` from a home network, `doctor` all ✅, one private upload checked in YouTube Studio, one reboot test, one self-update (commit a small change to `main` and watch the dashboard).

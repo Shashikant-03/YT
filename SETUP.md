@@ -10,10 +10,11 @@ Follow the parts in order. The whole setup takes about **2 hours**, once. After 
 
 Do Parts 11–12 on **home Wi-Fi or a phone hotspot**. Office networks often block the connection to the server.
 
-Every command below goes in a terminal, starting with:
+Every command below goes in a terminal, in the project folder (your clone of this repository):
 ```bash
-cd ~/Documents/yt-autopilot
+cd ~/Documents/yt   # or wherever you cloned it
 ```
+The laptop is needed only for this setup: afterwards the server runs and updates itself (Part 12), and you approve videos from your phone (Telegram or email) or the dashboard (Part 14).
 
 ---
 
@@ -64,8 +65,9 @@ Still signed in as the channel account:
 
 **Ollama** (optional, local and free, slower; the last fallback): set `OLLAMA_MODEL=gemma3:4b` in Part 6, and the deploy installs Ollama on the server, reachable only from the server itself.
 
-**Pexels** (free stock footage for trends like football, where no reusable clips exist):
+**Pexels** (optional: free stock footage for trends like football, where no reusable clips exist):
 1. Open https://www.pexels.com/api → sign up → **Your API key** → copy it.
+2. As of 2026-11-30 Pexels says *"New API key issuance is currently paused"*. If you can't get a key, skip it: the channel still runs on Creative Commons clips and your own footage, and only the stock-footage trend Shorts are left out. Add the key later if issuance reopens.
 
 **Kaggle** (optional: free GPU for weekly AI songs and AI video clips; without it you still get free ccMixter songs and Pexels footage):
 1. Create an account at https://www.kaggle.com.
@@ -73,7 +75,7 @@ Still signed in as the channel account:
 3. Go to **Settings → API → Create New Token**. It downloads `kaggle.json`; open it to see your `username` and `key`.
 
 ## Part 5 – Where you get previews (5–10 min)
-Pick one or both.
+Pick any: email, Telegram, or neither. Every preview also appears in the **dashboard** (Part 14) with Approve / Skip buttons, so Telegram and email are both optional.
 
 **Email (simplest):** decide which address should receive previews, e.g. your normal Gmail. The channel's Gmail sends them. To act on a preview, reply with one word:
 
@@ -139,10 +141,10 @@ AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.yout
 ```
 A preview should reach your email and/or Telegram. Reply **NO**. Nothing uploads from the laptop: uploading runs only on the server.
 
-## Part 9 – Optional: a Zapier bridge while the audit is pending (15 min)
-**You can skip this part.** Uploads go straight to YouTube through the official YouTube Data API (`"upload_via": "api"`, the default), with no Zapier. The catch: YouTube keeps videos uploaded by a brand-new app **private** until Google audits it (Part 10).
+## Part 9 – Optional, normally not needed: a Zapier bridge (15 min)
+**Skip this part.** Uploads go straight to YouTube through the official YouTube Data API (`"upload_via": "api"`, the default), with no Zapier. Google's upload documentation (checked 2026-11-30) says: *"Videos uploaded from unverified API projects are not restricted to private viewing mode."* The old reason for Zapier, private-only uploads from unaudited apps, no longer applies.
 
-If you want public videos before the audit passes, Zapier's YouTube connection is already approved and can upload in the meantime. Do the steps below, then set `"upload_via": "zapier"` in `channels/gaming.json` and redeploy (Part 12).
+Keep this only as a fallback if YouTube ever locks your API uploads to private: do the steps below, then set `"upload_via": "zapier"` in `channels/gaming.json`.
 
 1. In https://drive.google.com (channel account), create a folder named exactly `autopilot-upload`.
 2. Put any short test video in it, e.g. `data/gaming/videos/1/short.mp4` from Part 8.
@@ -168,8 +170,8 @@ If you want public videos before the audit passes, Zapier's YouTube connection i
 
 Zapier's free plan allows 100 uploads a month. That's why the channel uses 3 upload slots a day.
 
-## Part 10 – Ask YouTube to approve the app (10 min, then you wait)
-Until this passes, videos uploaded through the API stay private.
+## Part 10 – Optional: YouTube API audit (10 min, then you wait)
+Google's docs no longer require the audit for public uploads (Part 9), and the default quota allows 100 uploads a day. Submit it anyway if you want more quota, or if your first upload shows **"Locked: private"** in YouTube Studio.
 
 1. Publish the privacy policy:
    - Open `docs/privacy.md` in the project.
@@ -216,12 +218,14 @@ Until this passes, videos uploaded through the API stay private.
 ```bash
 sh deploy/deploy.sh ubuntu@<PUBLIC_IP>
 ```
-This copies the code and your `secrets/`, then on the server:
-- installs ffmpeg and fonts;
+This clones the code from GitHub (`main`) onto the server, copies only your `secrets/` from the laptop, then on the server:
+- installs ffmpeg, fonts and git;
 - installs Python packages;
 - downloads the free models;
 - downloads the first songs;
-- starts all the timers and the bot.
+- starts all the timers, the dashboard, the bot (only if Telegram is set up) and the hourly self-update.
+
+**From now on the laptop isn't needed.** Every hour the server checks GitHub: when `main` has a new commit whose GitHub check passed, it updates itself, re-runs this setup, and tells you. To change a setting, edit the channel file on github.com (from your phone if you like) and commit it to `main`. The repository must stay public for this, or give the server its own read-only deploy key.
 
 At the end you see the `doctor` list (all ✅) and the timers.
 
@@ -230,9 +234,8 @@ Kick off the first round now instead of waiting for the timers:
 ssh ubuntu@<PUBLIC_IP> 'cd yt-autopilot && .venv/bin/python -m autopilot find'
 ```
 What happens next:
-- Within about an hour: "Today's trends" arrives by email or Telegram.
-- Within a few hours: the first previews.
-- 60 minutes after each preview, if you don't say NO, it goes live at the next slot.
+- Within about an hour: "Today's trends" arrives (dashboard, email or Telegram).
+- Within a few hours: the first previews. By default each one waits for your **Approve** (dashboard button, Telegram button, or a `YES` email reply), then uploads at the next slot as a **private** video (Part 15).
 
 **You're done.** Everything below is for later.
 
@@ -252,7 +255,14 @@ What happens next:
   - `/resume` – start again
   - `/skip 12` – drop video #12
 
-## Part 14 – Check on the server yourself (optional)
+## Part 14 – The dashboard, and checking on the server
+The dashboard shows the status, next and running jobs, failures, every video with its preview and **Approve / Skip / Redo** buttons, new source channels to allow, AI calls and spend, disk space, the last backup and upload, and recent events. It listens only on the server itself, so nothing is exposed to the internet. Open it through SSH:
+```bash
+ssh -N -L 8080:127.0.0.1:8080 ubuntu@<PUBLIC_IP>     # keep this running, then open http://localhost:8080
+```
+On a phone, an SSH app with port forwarding (for example Termius) does the same.
+
+Checking by hand:
 ```bash
 ssh ubuntu@<PUBLIC_IP>
 cd yt-autopilot
@@ -261,11 +271,12 @@ systemctl list-timers 'autopilot-*'                  # when each job runs next
 journalctl -u 'autopilot@gaming_run' -n 50           # last log lines of a job (also: _find, _upload, _songs)
 ```
 
-## Part 15 – When YouTube approves the app (Part 10)
-1. On the laptop, open `channels/gaming.json` and change `"youtube_privacy": "private"` to `"youtube_privacy": "public"`.
-2. Run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
+## Part 15 – Going public
+Uploads start **private** (`"youtube_privacy": "private"`) so you can check the first ones in YouTube Studio.
+1. On github.com, open `channels/gaming.json`, change `"youtube_privacy": "private"` to `"youtube_privacy": "public"`, and commit to `main`.
+2. Within about an hour the server updates itself (Part 12). New uploads are public from then on; make the earlier ones public in YouTube Studio if you want them.
 
-New uploads are public from then on. Videos uploaded while the audit was pending stay private: make them public in YouTube Studio if you want them.
+If YouTube shows them as "Locked: private" after that, do the audit (Part 10).
 
 If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to `"upload_via": "api"` in `channels/gaming.json`, run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`, and turn the Zap **off** in Zapier.
 
@@ -286,27 +297,28 @@ If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to 
 
 - **Logo watermark:** put a PNG at `assets/gaming/logo.png`.
 - **Budget:** change `AUTOPILOT_DAILY_CAP` / `AUTOPILOT_30D_CAP` in `secrets/env`.
-- **Applying changes:** after any change, run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
+- **Applying changes:** commit the change to `main` on GitHub; the server picks it up within an hour. Changes to `secrets/env` need SSH: edit `~/yt-autopilot/secrets/env` on the server, then run `sh deploy/setup.sh` there.
 
 ## Part 17 – If something goes wrong
 | Problem | Fix |
 |---|---|
-| `doctor`: Google login ❌ / "invalid_grant" | Run `python -m autopilot login` again on the laptop, then redeploy (Part 12) |
+| `doctor`: Google login ❌ / "invalid_grant" | Run `python -m autopilot login` again on a computer with a browser, then copy `secrets/gaming-token.json` to the server (`scp`) |
 | Login keeps expiring after a week | Part 3 step 5: the app must be **In production** |
 | "Access blocked" on login | You're signed in to the wrong Google account, or a Brand Account. Use the channel's own Gmail |
 | Videos sit in Drive and never upload | Check the Zap is **on** in Zapier and its last runs; the free plan may be out of tasks this month |
-| Uploaded videos are private | Expected until the YouTube API audit (Part 10) passes. For public videos meanwhile, use the Zapier bridge (Part 9) |
-| No previews arriving | `doctor`: check Email/Telegram. Check spam for the email. The queue may be full (`/status`) |
+| Uploaded videos are private | That's the default: set `youtube_privacy` to `public` (Part 15). If YouTube itself locks them, do the audit (Part 10) |
+| The server didn't update after a change | The dashboard's "Failed services" or `journalctl -u autopilot-update -n 30`: it waits until the commit's GitHub check passes |
+| No previews arriving | Check the dashboard first. Then `doctor` for Email/Telegram, and the spam folder. The queue may be full (`/status`) |
 | "AI budget cap or rate limit reached" | Working as intended: no AI could take the job now (Claude's cap, Gemini's free daily limit). The jobs continue in the next runs |
 | Downloads fail with "Sign in to confirm you're not a bot" | YouTube is blocking the server: export YouTube cookies from your browser to `secrets/cookies.txt` and redeploy |
 | "Out of host capacity" at Oracle | Another availability domain, or try later (often early morning) |
 | Disk warning in the daily message | `ssh` in and run `.venv/bin/python -m autopilot maint`; old files are cleaned automatically |
-| You want everything to stop | Telegram `/pause`, or `ssh` in and run `sudo systemctl stop 'autopilot-*'` |
+| You want everything to stop | **Pause** in the dashboard, Telegram `/pause`, or `ssh` in and run `sudo systemctl stop 'autopilot-*'` |
 
 ## Part 18 – Costs
 | Item | Cost |
 |---|---|
-| Oracle server, Zapier, Pexels, ccMixter, Kaggle, Telegram, Gmail, Drive, YouTube APIs | $0 |
+| Oracle server, Pexels, ccMixter, Kaggle, Telegram, Gmail, Drive, YouTube APIs, GitHub (public repo) | $0 (details and sources: README → What it costs) |
 | Gemini free tier (default) or local Ollama | $0 |
 | Claude (optional: Opus 5.5, Batch API, incl. web research at $0.01 a search) | ~$10–18 a month. Hard caps: $0.70/day and $20 per 30 days; Gemini takes over when they're reached |
 

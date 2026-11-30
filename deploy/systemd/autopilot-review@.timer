@@ -2,7 +2,7 @@
 Description=YT autopilot weekly review for %i
 
 [Timer]
-OnCalendar=Mon *-*-* 01:30:00
+OnCalendar=Mon *-*-* 07:00:00 Asia/Kolkata
 Persistent=true
 RandomizedDelaySec=60
 Unit=autopilot@%i_review.service

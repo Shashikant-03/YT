@@ -1,167 +1,173 @@
-# yt-autopilot
+# YT Autopilot
+
+[![tests](https://github.com/Shashikant-03/YT/actions/workflows/tests.yml/badge.svg)](https://github.com/Shashikant-03/YT/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A YouTube channel that runs itself on a free cloud server. It follows what is trending (games, sports, tech, viral moments), makes Shorts and longer compilations only from footage it may legally use, sends you a preview, and uploads at fixed times through the official YouTube Data API. After a one-time setup it needs no laptop: the server runs every job on a schedule, recovers from crashes and reboots, and updates itself from this repository.
 
 **Setting it up? Follow [SETUP.md](SETUP.md) step by step.**
 
-A YouTube channel that runs itself on whatever is trending: football, cricket, games, tech, viral moments.
-You get a preview. If you don't reply within an hour, it posts by itself.
+## How it works
 
 ```
-trends : YouTube's most-popular charts + Google's hottest searches + most-viewed videos of the last 36 h
+trends   YouTube most-popular charts + Google's hottest searches + most-viewed videos of the last 36 h
          -> the AI picks 5 topics a day (news, hype like an upcoming movie, sports, games, viral)
-find   : Creative Commons clips for those topics (+ your own recordings from Drive)
-make   : CC clips  -> the AI picks moments, hooks, voice-over, titles -> Shorts + long compilations
-         no CC clip (football, movie hype...) -> the AI researches the topic on the web (Claude, or Gemini on its paid tier),
-         writes the script -> stock footage (Pexels) + AI voice + captions + sources in the description
-songs  : free CC BY songs from ccMixter + weekly AI songs in trending styles (free Kaggle GPU), remixed
-ai clips: weekly ~10 short AI video clips of the week's trend visuals (Wan 2.1, free Kaggle GPU), used in
-         stock Shorts before Pexels; those videos get YouTube's "altered or synthetic content" label automatically
-you    : preview in Telegram and/or email -> reply NO / pick a title, or ignore it
-upload : 60 min later it approves itself -> straight to YouTube (Data API) at the next slot (12:30, 18:30, 21:00 IST) -> thumbnail, captions, 5 languages
-learn  : daily stats -> weekly review rewrites the strategy -> report image + "make these next"
+find     Creative Commons clips for those topics (+ your own recordings from Google Drive)
+make     CC clips -> the AI picks moments, hooks, voice-over and titles -> Shorts + long compilations
+         no CC clip (football, movie hype...) -> a script from the trend data -> stock footage + AI voice + captions
+songs    free CC BY songs from ccMixter + weekly AI songs in trending styles (free Kaggle GPU)
+check    licence, re-upload, logo/watermark, 7-second violence, repetition and credit checks
+approve  preview in the dashboard, Telegram or email -> Approve / Skip / Redo / pick a title
+upload   at the next slot (12:30, 18:30, 21:00 IST) -> thumbnail, captions, playlists, 5 translations
+learn    daily stats -> weekly AI review rewrites the strategy -> report image + "make these next"
 ```
+
+Everything runs on one Ubuntu server under systemd: timers start each job, a lock stops the same job from running twice, the dashboard and Telegram bot restart if they crash, and missed runs catch up after a reboot.
 
 ## What it will never do (so the channel isn't deleted)
-- **No other people's videos.** Football matches, TV, movies and music videos belong to leagues, broadcasters and labels: YouTube blocks them or gives strikes, and 3 strikes delete the channel. The tool uses only:
+
+- **No other people's videos.** Matches, TV, movies and music videos belong to leagues, broadcasters and labels; three strikes delete a channel. Footage comes only from:
   - videos marked **Creative Commons (CC BY)**;
-  - creators you allow with written permission (`allow --permission`);
+  - creators who gave written permission (`allow --permission`);
   - your own footage;
-  - **Pexels** stock footage, free for commercial use.
-- **It catches re-uploads twice.**
-  - Titles that look re-uploaded ("highlights", "full match", "episode", "trailer"...) are skipped.
-  - The AI checks every source for broadcaster logos, score bugs and other channels' watermarks. A channel caught once is blocked for good.
-- **No chart songs.** Labels claim the money or block the video. Songs come only from ccMixter (CC BY, credited) and AI songs, plus anything you add to `music/`.
-- **Audio rule:** clip audio that is only game or sound effects stays. If there is music or someone talking, it gets one of our songs.
-- **Other safeguards:**
-  - no graphic violence in the first 7 s;
-  - no copied titles;
-  - credit lines are always added;
-  - stock Shorts state only facts from the trending videos themselves.
-- **AI: Claude first, free Gemini when Claude can't (optional local Ollama last):**
-  - Each one is used only if its key is in `secrets/env`. A free Gemini key alone is enough: no Claude needed.
-  - With a Claude key, Claude does the work (Batch API, half price). When Claude errors, is down, or reaches its spend cap, the job goes to Gemini instead of waiting.
-  - Hard caps (Claude, or Gemini with billing on): $0.70 per 24 h and $20 per 30 days, so $100 lasts at least 5 months. Gemini's free tier and Ollama count $0.
-  - Gemini's free tier has daily request limits and no web search. When nothing can take a job, it waits for the next run and you get a message.
-  - When too many videos are waiting, it stops making new ones, so no money or quota goes to videos the upload slots can't take.
-- **Uploads:** straight to YouTube through the official Data API, **private** by default (`"youtube_privacy"`). Set it to `"public"` only after YouTube's API audit passes. Every video waits for your OK unless you set `auto_approve_minutes`.
+  - **Pexels** stock footage.
+- **Re-uploads are caught twice.** Titles that look re-uploaded ("highlights", "full match", "trailer"...) are skipped, and the AI checks every source for broadcaster logos, score bugs and other channels' watermarks. A channel caught once is blocked for good.
+- **No chart songs.** Only ccMixter CC BY songs (credited), AI songs, and anything you add to `music/`.
+- **Audio rule:** game sound stays; music or speech in a clip is replaced by one of our songs.
+- **Other safeguards:** no graphic violence in the first 7 seconds, no copied titles, credit lines in every description, and stock Shorts state only facts from the trend data. AI-generated clips get YouTube's "altered or synthetic content" label automatically.
 
-## One-time setup (about 1 hour, then nothing)
+Creative Commons or stock footage does not by itself guarantee monetization: YouTube's reused-content policy still asks for original value, which is why every video gets its own edit, hooks, captions and voice-over.
 
-Accounts and logins need you once; after that everything runs by itself.
+## AI: Claude first, free Gemini when Claude can't
 
-### 1. A Google account just for the channel
-1. Create a new free Gmail account, e.g. `yourchannel.autopilot@gmail.com`.
-2. On youtube.com, signed in as that account, create the channel **directly on it, not as a Brand Account**. Brand Accounts have no Gmail or Drive, and the tool needs both.
-3. Verify the phone number at youtube.com/verify. This unlocks custom thumbnails and long videos.
+Each provider is used only if it is configured in `secrets/env`, in the order set by `AI_ORDER` (default `claude,gemini,ollama`):
 
-### 2. Google Cloud (free)
-1. Go to console.cloud.google.com and create a new project called `yt-autopilot`.
-2. Open **APIs & Services → Library** and enable **YouTube Data API v3**, **YouTube Analytics API**, **Google Drive API** and **Gmail API**.
-3. Open **Google Auth Platform**:
-   - **Branding:** name `yt-autopilot`.
-   - **Audience:** External → **Publish app** ("In production"). In "Testing" the login expires every 7 days.
-   - **Clients:** Create client → **Desktop app** → download the JSON. Save it as `secrets/client_secret.json`.
-4. On this laptop, run `.venv/bin/python -m autopilot login`, using the channel's Gmail account. On "Google hasn't verified this app", click **Advanced → Continue**.
-5. Submit the **YouTube API audit form**: https://support.google.com/youtube/contact/yt_api_form
-   - Say it's a personal tool for your own channel.
-   - For the privacy policy, publish `docs/privacy.md` (for example as a Google Doc via File → Share → Publish to web) and paste the link.
-   - Uploads go straight to YouTube through the Data API (`"upload_via": "api"`, the default), as **private** videos (`"youtube_privacy": "private"`). YouTube keeps an unaudited app's uploads private anyway. When the audit passes, set `"youtube_privacy": "public"` in `channels/gaming.json` and redeploy.
+| Provider | When | Cost |
+|---|---|---|
+| **Claude** (`ANTHROPIC_API_KEY`, optional) | first choice; Batch API at half price | capped at $0.70 a day and $20 per 30 days |
+| **Gemini** (`GEMINI_API_KEY`, free) | when Claude isn't set up, errors, is down or reaches its cap | $0 on the free tier |
+| **Ollama** (`OLLAMA_MODEL`, optional) | local model on the server, the last fallback | $0 |
 
-### 3. Optional: Zapier bridge while the audit is pending
-Skip this unless you need public videos before the audit passes. YouTube keeps videos uploaded by an unaudited app private, but Zapier's YouTube app is approved. To use it, set `"upload_via": "zapier"` in `channels/gaming.json`, and switch back to `api` when the audit passes.
+A free Gemini key alone is enough. When no provider can take a job (caps, daily limits, an outage), it waits for the next run and you get a message; nothing fails. Gemini's free tier has no Google Search grounding, so there the trend scripts use only the trend data; with billing on (`GEMINI_TIER=paid`) Gemini searches the web, priced and capped like Claude.
 
-1. In the channel's Google Drive, create a folder named `autopilot-upload`.
-2. In Zapier, create a Zap:
-   - **Trigger:** Google Drive → *New File in Folder* → `autopilot-upload`.
-   - **Action:** YouTube → *Upload Video*.
-3. Map these fields in the action:
-   - Video = the file
-   - Title = File Name / Title
-   - Description = Description
-   - Privacy = Public
-   - Category = Entertainment
-   - Made for kids = No
-4. Test, then **Publish**.
+## Approving and publishing
 
-Zapier's free plan allows 100 uploads a month, which is why there are 3 upload slots a day.
+- **Manual approval by default** (`"auto_approve_minutes": null`): every video waits for your OK. Set a number of minutes for automatic mode: no reply in that time and it approves itself.
+- **Uploads are private by default** (`"youtube_privacy": "private"`), so you can check the first ones in YouTube Studio. Switch to `"public"` when you're happy (SETUP Part 15). Google's upload docs (checked 2026-11-30) say videos from unverified API projects are no longer restricted to private, so neither Zapier nor the API audit is needed; both remain as fallbacks.
+- **An upload is never repeated:** if a run is cut off mid-upload, the next one finds the video on the channel instead of uploading it again.
 
-### 4. API keys (2 minutes each)
-- **Gemini (free):** on aistudio.google.com/apikey, signed in with any Google account, click **Create API key**. No card needed.
-- **Claude (optional, paid):** on console.anthropic.com, create an API key. Under Settings → Limits, set $20 a month. Without it, Gemini does everything.
-- **Pexels** (stock footage for trends without CC clips): pexels.com/api → your API key.
-- **Kaggle** (optional, weekly AI songs): kaggle.com → Settings → API → **Create New Token**. That downloads `kaggle.json`, which holds your username and key. Without it you still get ccMixter songs.
+## Dashboard, Telegram and email
 
-### 5. Where previews go: Telegram, email, or both
-- **Email:** set `AUTOPILOT_EMAIL` to the address where you want previews, such as your normal Gmail. They are sent from the channel's Gmail. Reply to a preview with one of these:
-  - `NO` – don't post it
-  - `A` / `B` / `C` – use that title
-  - `title: your own title`
-  - `YES` – post at the next slot
-- **Telegram:**
-  1. Open @BotFather, send `/newbot` and copy the token.
-  2. Send `/start` to your bot.
-  3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy your chat id.
-  4. You get buttons, plus `/status`, `/budget`, `/ideas` and `/pause`.
+All three show previews and let you approve; use any of them. Telegram and email are optional.
 
-**Approval mode.** By default (`"auto_approve_minutes": null`) every video waits for your OK. For automatic mode, set a number of minutes: no reply within that time means it approves itself, and `0` posts without previews.
+- **Dashboard:** status, next and running jobs, failures, every video with its preview and Approve / Skip / Redo / title buttons, new source channels to allow, AI calls and spend, disk space, last backup and upload, and recent events. It listens on `127.0.0.1` only, so nothing is exposed to the internet; open it through SSH:
+  ```bash
+  ssh -N -L 8080:127.0.0.1:8080 ubuntu@<server IP>    # then browse http://localhost:8080
+  ```
+- **Telegram:** buttons on each preview, plus `/status`, `/budget`, `/ideas`, `/pause`, `/resume`, `/skip 12`. Obeys only your `TELEGRAM_CHAT_ID`.
+- **Email:** reply `NO`, `YES`, `A`/`B`/`C`, or `title: my own title` to a preview.
 
-### 6. `secrets/env`
-Copy `.env.example` to `secrets/env`; it explains every line. The short version:
-```
-GEMINI_API_KEY=...                  # free
-ANTHROPIC_API_KEY=sk-ant-...        # optional: Claude first, Gemini when it can't
-PEXELS_API_KEY=...
-AUTOPILOT_EMAIL=you@gmail.com
-TELEGRAM_BOT_TOKEN=123:abc          # optional
-TELEGRAM_CHAT_ID=123456789          # optional
-KAGGLE_USERNAME=...                 # optional
-KAGGLE_KEY=...                      # optional
-AUTOPILOT_DAILY_CAP=0.70
-AUTOPILOT_30D_CAP=20
-AUTOPILOT_TOTAL_BUDGET=100
-```
+## No laptop after setup
 
-### 7. Free server (Oracle Cloud Always Free)
-1. Sign up at cloud.oracle.com. A card is needed for verification only.
-2. **Upgrade to Pay As You Go.** It stays $0 inside the free limits, and it stops Oracle reclaiming idle VMs.
-3. Add a $1 budget alert.
-4. Go to Compute → Create instance:
-   - Image: **Ubuntu 24.04**
-   - Shape: **VM.Standard.A1.Flex**, 4 OCPU, 24 GB
-   - Boot volume: 150 GB
-   - SSH key: paste `~/.ssh/id_ed25519.pub`
-   - If it says "Out of capacity", try another availability domain or try later.
-5. From this laptop: `sh deploy/deploy.sh ubuntu@<public IP>`
+The server runs GitHub's `main` branch. Every hour it checks for a new commit; if that commit's GitHub check passed, it updates, re-runs setup, and tells you. To change a setting, edit `channels/<name>.json` on github.com, even from your phone, and commit to `main`. Only secrets (API keys, the Google login) stay off GitHub; they live in `secrets/` on the server.
 
-`doctor` runs at the end of the deploy. When everything is ✅, you're done: the first trends, songs and videos arrive within a few hours.
+## What it costs
 
-## What runs when (server timers, UTC)
+Everything below is free for this use. Checked on the providers' own pages on 2026-11-30, except where noted.
+
+| Service | Used for | Cost and limits |
+|---|---|---|
+| Oracle Cloud Always Free | the server (Ampere A1, Ubuntu 24.04) | $0 within the Always Free limits. Oracle's page refuses automated checks: confirm the A1 limits at oracle.com/cloud/free when you sign up |
+| Google Gemini API | AI | $0 on the free tier; per-day limits are shown in AI Studio. On the free tier Google may use prompts to improve its products |
+| Claude API (optional) | AI, first choice | Opus 5.5: $4 / $20 per million input / output tokens, half price in batches, web search $10 per 1,000. Capped by the tool |
+| Ollama (optional) | local AI | $0, uses the server's CPU |
+| YouTube Data API | uploads, thumbnails, captions, stats, comments | $0. Per day: 100 uploads, 100 searches, 10,000 units for the rest |
+| Google Drive and Gmail APIs | backups, preview emails | $0: the standard tier "never produces charges" |
+| Pexels API (optional) | stock footage | $0, 200 requests an hour and 20,000 a month. **New keys are paused for now**; without one, stock-footage Shorts are skipped |
+| ccMixter | songs | $0, CC BY tracks only, credited in every description |
+| Kaggle (optional) | weekly AI songs and clips on a free GPU | $0 (weekly GPU quota not verified) |
+| Telegram Bot API (optional) | previews and control | $0 |
+| GitHub and GitHub Actions | code, tests, self-update | $0 for a public repository |
+
+## Setup in short
+
+1. A Google account and YouTube channel for the channel itself.
+2. A Google Cloud project with the YouTube Data, YouTube Analytics, Drive and Gmail APIs, and an OAuth client.
+3. A free Gemini key (optionally a Claude key, a Pexels key, a Telegram bot).
+4. `secrets/env` from [`.env.example`](.env.example), then a one-time `python -m autopilot login` in a browser.
+5. An Oracle Cloud Always Free VM, then `sh deploy/deploy.sh ubuntu@<server IP>`.
+
+[SETUP.md](SETUP.md) walks through each step. [docs/HANDOVER.md](docs/HANDOVER.md) has the architecture, test report and recovery steps.
+
+## Schedule (Asia/Kolkata)
+
 | Job | When | What |
 |---|---|---|
-| find | every 3 h | Creative Commons clips for today's trends (at most 6 searches per run: YouTube allows 100 a day) |
-| run | hourly | analyse, AI plans (Claude Batch API at half price, or Gemini), render, previews |
-| upload | every 5 min | email replies, approve-by-itself, uploads, thumbnails/captions |
-| stats | 00:30 (06:00 IST) | YouTube Analytics + today's trend topics |
-| review | Mon 01:30 | weekly strategy review, report image, best-of-the-week video |
-| comments | every 2 h | short replies to real comments, at most 20 a day, never with links |
-| songs | 03:15 | ccMixter top-up; AI songs on Kaggle weekly |
-| maint | 22:45 | Drive backup, cleanup, "alive" message |
+| find | every 3 h at :40 | Creative Commons clips for today's trends (at most 6 searches a run) |
+| run | hourly at :50 | analyse, AI plans, render, previews |
+| upload | every 5 min | email replies, approvals, uploads, thumbnails, captions |
+| stats | 06:00 | YouTube Analytics and today's trend topics |
+| review | Monday 07:00 | weekly strategy review, report image, best-of-the-week video |
+| comments | every 2 h at :10 | short replies to real comments, at most 20 a day, never with links |
+| songs | 08:45 | ccMixter top-up; AI songs on Kaggle weekly |
+| maint | 04:15 | Drive backup, cleanup, "alive" message |
+| update | hourly at :05 | newest `main` from GitHub whose check passed |
+
+Times are in `deploy/systemd/*.timer`.
 
 ## Commands
-```
-.venv/bin/python -m autopilot doctor                     # check everything
+
+```bash
+.venv/bin/python -m autopilot doctor                     # check everything, including one real call per AI provider
 .venv/bin/python -m autopilot try <file or CC YouTube URL> [--fake-ai]   # test on one video
 .venv/bin/python -m autopilot songs | trends | find | run [--now] | upload | stats | review [--now] | comments | maint
+.venv/bin/python -m autopilot dashboard                  # the web dashboard (the server runs it as a service)
 .venv/bin/python -m autopilot allow <channelId> --permission "email 2026-11-20"   # a creator who said yes
 .venv/bin/python -m autopilot campaign <name> <video links...> --rules "text they require" --hashtags "#tag #ad"
-#   paid clipping campaign (e.g. contentrewards.com): the tool clips the videos, keeps the creator's voice with
-#   word captions, adds the rules + hashtags to every description, and the "Live" message reminds you to submit the link
 ```
 
-**Channel profiles:**
-- `channels/gaming.json` is the default: gaming moments. `trends.json` (any trending topic) is switched off.
-- `gta6.json` and `bgmi.json` are ready-made niche channels, switched off.
+`campaign` is for paid clipping campaigns: it clips the creator's videos, keeps their voice with word captions, and adds the campaign's rules and hashtags to every description.
 
-**Branding:** put a logo at `assets/<channel>/logo.png` to watermark the videos. To add affiliate links to every description, set `description_footer` in the channel file.
+**Channel profiles:** `channels/gaming.json` is the default (gaming moments). `trends.json` (any trending topic), `gta6.json` and `bgmi.json` are ready-made and switched off. **Branding:** a logo at `assets/<channel>/logo.png` watermarks the videos; `description_footer` adds affiliate links to every description.
 
-## Tests
-`.venv/bin/python -m pytest -q`
+## Configuration
+
+Secrets and AI settings go in `secrets/env`: copy [`.env.example`](.env.example), which explains every line. The main channel settings, in `channels/<name>.json`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `auto_approve_minutes` | `null` | `null`: every video waits for your OK. A number: automatic approval after that many minutes |
+| `youtube_privacy` | `private` | `public` once you've checked the first uploads |
+| `upload_via` | `api` | `zapier` only as a fallback (SETUP Part 9) |
+| `upload_slots` | 12:30, 18:30, 21:00 | go-live times in the channel's `timezone` |
+| `stock_per_day` | 1 | stock-footage trend Shorts per day (needs Pexels) |
+| `max_queue` | 6 | stop making videos when this many are waiting |
+| `language`, `voice` | `en`, `am_michael` | Hindi: `hi`, `hm_omega`, plus `"caption_font": "Noto Sans Devanagari"` |
+
+## Project layout
+
+```
+autopilot/
+  __main__.py   command line, doctor, job locks       brain.py     AI providers, prompts, spend caps
+  pipeline.py   find -> plan -> render -> upload       dashboard.py web dashboard
+  clipper.py    loudness, scene cuts, transcript       render.py    ffmpeg Shorts, captions, thumbnails
+  guards.py     licence, 7-second, repetition, slots   youtube.py   YouTube, Analytics and Drive APIs, OAuth
+  bot.py        Telegram and alerts                    mail.py      preview emails and replies
+  extras.py     trends, best-of, comments, translations, report, backup
+  songs.py, aiclips.py, stock.py, source.py, db.py, config.py
+channels/       channel profiles                       deploy/      server setup, systemd units, self-update
+tests/          unit tests (no real API calls)         docs/        privacy policy, handover
+```
+
+## Development
+
+```bash
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m pytest -q
+```
+
+Tests fake every external service, so they need no keys. GitHub Actions runs them, a lint and a secret scan on every push; the server only updates to commits that pass.
+
+## License
+
+[MIT](LICENSE). Footage, songs and models the tool downloads keep their own licences (CC BY, Pexels, Apache-2.0 for the Kokoro and YAMNet models).

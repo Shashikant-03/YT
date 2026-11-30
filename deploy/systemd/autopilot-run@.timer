@@ -2,7 +2,7 @@
 Description=YT autopilot analyse/plan/render (hourly) for %i
 
 [Timer]
-OnCalendar=*-*-* *:20:00
+OnCalendar=*-*-* *:50:00 Asia/Kolkata
 Persistent=true
 RandomizedDelaySec=60
 Unit=autopilot@%i_run.service

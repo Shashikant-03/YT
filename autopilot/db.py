@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS stats(
   yt_id TEXT NOT NULL, day TEXT NOT NULL, views INTEGER, minutes REAL, avg_pct REAL,
   subs INTEGER, likes INTEGER, comments INTEGER, PRIMARY KEY(yt_id, day));
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS events(ts REAL NOT NULL, text TEXT NOT NULL);
 """
 
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=YT autopilot dashboard (127.0.0.1 only; open through an SSH tunnel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+EnvironmentFile=@DIR@/secrets/env
+Environment=PATH=@HOME@/.deno/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@DIR@/.venv/bin/python -m autopilot dashboard
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

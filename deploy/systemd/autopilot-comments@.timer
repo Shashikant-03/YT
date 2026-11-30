@@ -2,7 +2,7 @@
 Description=YT autopilot comment replies (every 2 h) for %i
 
 [Timer]
-OnCalendar=*-*-* 00/2:40:00
+OnCalendar=*-*-* 00/2:10:00 Asia/Kolkata
 Persistent=true
 RandomizedDelaySec=60
 Unit=autopilot@%i_comments.service

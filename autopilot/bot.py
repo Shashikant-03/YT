@@ -38,8 +38,16 @@ def call(method, files=None, **params):
 
 
 def notify(text):
-    """Alerts go to Telegram; without Telegram, to AUTOPILOT_EMAIL. A failed alert never stops the pipeline."""
+    """Alerts go to the dashboard's event list, and to Telegram; without Telegram, to AUTOPILOT_EMAIL.
+    A failed alert never stops the pipeline."""
     print(text)
+    try:
+        con = dbm.connect()
+        con.execute("INSERT INTO events(ts, text) VALUES(?, ?)", (time.time(), text[:4000]))
+        con.execute("DELETE FROM events WHERE ts < ?", (time.time() - 30 * 86400,))  # a month of history
+        con.close()
+    except Exception as e:
+        print("event log failed:", e)
     try:
         if configured():
             call("sendMessage", chat_id=chat_id(), text=text[:4000], disable_web_page_preview=True)

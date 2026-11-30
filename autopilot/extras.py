@@ -330,6 +330,7 @@ def maint(ch, con):
     dst.close()
     try:
         youtube.backup(ch, con, copy, f"autopilot-{ch['name']}.db")
+        dbm.put(con, f"last_backup:{ch['name']}", time.time())
     except Exception as e:
         problems.append(f"backup failed: {e}")
     removed = cleanup(ch, con)

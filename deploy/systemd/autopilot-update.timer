@@ -1,0 +1,10 @@
+[Unit]
+Description=YT autopilot: check GitHub for updates (hourly)
+
+[Timer]
+OnCalendar=*-*-* *:05:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
