@@ -10,6 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get install -y -qq fonts-noto-core  # the server gets the same fonts from deploy/setup.sh
       - run: uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
       - name: "tests (no real API calls: every external service is faked)"
         # failing tests also become annotations, which show on the PR (and are readable without the full log)
