@@ -12,7 +12,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
       - name: "tests (no real API calls: every external service is faked)"
-        run: .venv/bin/python -m pytest -q
+        # failing tests also become annotations, which show on the PR (and are readable without the full log)
+        run: |
+          set +e
+          .venv/bin/python -m pytest -q -rfE --tb=line > pytest.log 2>&1; status=$?
+          cat pytest.log
+          grep -E '^(FAILED|ERROR) |\.py:[0-9]+: ' pytest.log | head -20 | sed 's/^/::error::/'
+          exit $status
       - name: lint (syntax errors, undefined names)
         run: uvx ruff check --select E9,F63,F7,F82 .
       - name: no secrets committed
