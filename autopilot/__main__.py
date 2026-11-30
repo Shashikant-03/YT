@@ -1,4 +1,5 @@
 import argparse
+import fcntl
 import os
 import re
 import shutil
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from . import aiclips, bot, brain, clipper, extras, mail, pipeline, render, songs, source, stock, youtube
 from . import db as dbm
-from .config import FFMPEG, MODELS, ROOT, channel, load_env, workdir
+from .config import DATA, FFMPEG, MODELS, ROOT, channel, load_env, workdir
 
 
 def try_one(ch, con, target, now, fake):
@@ -29,6 +30,24 @@ def try_one(ch, con, target, now, fake):
     pipeline.run(ch, con, now=now, fake=fake, only=[sid])
     for v in con.execute("SELECT id, kind, status, file, error FROM videos WHERE source_ids LIKE ?", (f'%"{sid}"%',)):
         print(f"#{v['id']} {v['kind']} {v['status']} {v['file'] or v['error']}")
+
+
+LOCK_AS = {"try": "run", "bestof": "review"}  # these do the same work, so they share a lock
+UNLOCKED = {"login", "doctor", "allow", "campaign"}
+
+
+def lock(ch, cmd):
+    """An exclusive lock per channel and job (one for the bot), held until the process exits, so a timer and a
+    manual run never do the same job twice at once. None if another process holds it."""
+    name = "bot" if cmd == "bot" else f"{ch['name']}-{LOCK_AS.get(cmd, cmd)}"
+    (DATA / "locks").mkdir(parents=True, exist_ok=True)
+    f = open(DATA / "locks" / f"{name}.lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
 
 
 def doctor(ch, con):
@@ -69,16 +88,19 @@ def doctor(ch, con):
     def optional(name, ready, how):
         print(f"{'✅' if ready else '⚪'} {name}: {'ok' if ready else 'not set up - ' + how}")
 
-    def gemini():
-        if not os.environ.get("GEMINI_API_KEY"):
-            raise RuntimeError("GEMINI_API_KEY not set (secrets/env)")
-        # one real call in the shape the jobs use (JSON schema + thinking level), so a bad model or config shows here
-        reply = brain.ask_now(con, ch["name"], "doctor", {
-            "model": brain.MODEL, "max_tokens": 500, "messages": [{"role": "user", "content": "Reply with ok = true."}],
-            "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": brain._obj({"ok": brain.B})}}})
+    probe_req = {"model": brain.MODEL, "max_tokens": 500, "messages": [{"role": "user", "content": "Reply with ok = true."}],
+                 "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": brain._obj({"ok": brain.B})}}}
+
+    def probe(p):
+        if p == "claude":
+            return brain.client().models.retrieve(brain.claude_model()).id
+        # one real call in the shape the jobs use (JSON schema, thinking level), so a bad model or config shows here
+        reply = getattr(brain, f"_call_{p}")(con, ch["name"], "doctor", probe_req)
         if not reply or reply.get("ok") is not True:
             raise RuntimeError(f"unexpected reply {reply!r}")
-        return brain.MODEL
+        if p == "gemini":
+            return brain.gemini_model() + (" (paid tier: priced, capped)" if brain.gemini_paid() else " (free tier: $0)")
+        return os.environ["OLLAMA_MODEL"]
 
     def disk():
         free = shutil.disk_usage(ROOT).free / 1e9
@@ -90,7 +112,13 @@ def doctor(ch, con):
     check("models", models)
     check("fonts", fonts)
     check("music", music)
-    check("Gemini", gemini)
+    if brain.order():
+        print("ℹ️  AI order: " + " → ".join(brain.order()) + " (the next one takes over on errors or a spend cap)")
+        for name in brain.order():
+            check(f"AI {name}", lambda name=name: probe(name))
+    else:
+        ok = False
+        print("❌ AI: set ANTHROPIC_API_KEY (Claude), GEMINI_API_KEY (free Gemini) or OLLAMA_MODEL in secrets/env")
     check("Google login", lambda: youtube.channel_totals(ch))
     if bot.configured():
         check("Telegram", lambda: "@" + bot.call("getMe")["username"])
@@ -102,10 +130,11 @@ def doctor(ch, con):
         print("❌ Previews: set up Telegram or email, or videos go out unseen")
     optional("Pexels (stock footage for any trend)", stock.ready(), "set PEXELS_API_KEY")
     optional("Kaggle (weekly AI songs)", songs.kaggle_ready(), "set KAGGLE_USERNAME and KAGGLE_KEY")
-    print(f"ℹ️  Auto-approve: {ch.get('auto_approve_minutes')} min" if ch.get("auto_approve_minutes") is not None else "ℹ️  Auto-approve: off")
     check("disk", disk)
-    check("upload mode", lambda: ch["upload_via"] + (" (YouTube keeps these private until the API audit passes)"
-                                                          if ch["upload_via"] == "api" else ""))
+    check("upload mode", lambda: f"{ch['upload_via']}, {ch.get('youtube_privacy', 'private')}" + (
+        " (public works only once YouTube's API audit passed)" if ch.get("youtube_privacy") == "public" else ""))
+    print("ℹ️  Approval: " + (f"automatic after {ch['auto_approve_minutes']} min (mode A)" if ch.get("auto_approve_minutes") is not None
+                             else "manual, every video waits for your OK (mode B)"))
     print("\n" + bot.budget_text(con) + "\n\n" + bot.status_text(con))
     return ok
 
@@ -123,16 +152,16 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("login", help="one-time Google login (needs a browser)")
     sub.add_parser("find", help="search Creative Commons sources, ask about new channels, download")
-    r = sub.add_parser("run", help="analyse sources, plan with Gemini, render, send previews")
-    r.add_argument("--now", action="store_true", help="handle Gemini's replies in this run, not the next one")
-    r.add_argument("--fake-ai", action="store_true", help="no Gemini calls: fixed test plan")
+    r = sub.add_parser("run", help="analyse sources, plan with the AI, render, send previews")
+    r.add_argument("--now", action="store_true", help="call the AI immediately instead of Claude's half-price Batch API")
+    r.add_argument("--fake-ai", action="store_true", help="no AI calls: fixed test plan")
     t = sub.add_parser("try", help="test on one local file or Creative Commons YouTube URL")
     t.add_argument("target")
     t.add_argument("--fake-ai", action="store_true")
     sub.add_parser("upload", help="upload approved videos that are due")
     sub.add_parser("bot", help="run the Telegram bot (long-running)")
     sub.add_parser("stats", help="daily: pull YouTube Analytics, then the trend radar")
-    rv = sub.add_parser("review", help="weekly: Gemini review -> strategy.json + ideas + report, then best-of-the-week")
+    rv = sub.add_parser("review", help="weekly: AI review -> strategy.json + ideas + report, then best-of-the-week")
     rv.add_argument("--now", action="store_true")
     sub.add_parser("trends", help="trend radar only")
     sub.add_parser("bestof", help="best-of-the-week video only")
@@ -151,6 +180,10 @@ def main():
     args = p.parse_args()
 
     ch, con = channel(args.channel), dbm.connect()
+    held = None if args.cmd in UNLOCKED else lock(ch, args.cmd)
+    if args.cmd not in UNLOCKED and not held:
+        print(f"'{args.cmd}' is already running for {ch['name']} - skipped.")
+        return
     if args.cmd in ("find", "run", "upload", "comments") and pipeline.paused(con):
         print("Paused (Telegram /resume to restart).")
         return

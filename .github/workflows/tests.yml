@@ -1,0 +1,23 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
+      - name: tests (no real API calls: every external service is faked)
+        run: .venv/bin/python -m pytest -q
+      - name: lint (syntax errors, undefined names)
+        run: uvx ruff check --select E9,F63,F7,F82 .
+      - name: no secrets committed
+        run: |
+          ! git ls-files | grep -E '^(secrets/|\.env$)|client_secret|token\.json$'
+          ! git grep -nE 'AIza[0-9A-Za-z_-]{35}|sk-ant-[A-Za-z0-9-]{20,}|[0-9]{8,10}:AA[0-9A-Za-z_-]{33}' -- . ':!.env.example'
+      - name: channel files are valid
+        run: for f in channels/*.json; do python3 -m json.tool "$f" >/dev/null || exit 1; done

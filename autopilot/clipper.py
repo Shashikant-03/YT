@@ -118,7 +118,7 @@ def decide_audio(music_share, speech_share, commentary, has_audio):
 
 
 def candidates(duration, loud_db, scene_times, win=50, hop=5, n=None):
-    """Loud, busy windows (many cuts) are where gameplay highlights usually are; Gemini makes the final pick."""
+    """Loud, busy windows (many cuts) are where gameplay highlights usually are; the AI makes the final pick."""
     secs = len(loud_db)
     if secs <= win:
         return [{"id": 0, "start": 0.0, "end": round(duration, 1), "score": 0.0}]

@@ -31,7 +31,7 @@
     "max_minutes": 90
   },
   "auto_allow_sources": true,
-  "auto_approve_minutes": 60,
+  "auto_approve_minutes": null,
   "approval_email": "",
   "stock_per_day": 1,
   "max_queue": 6,
@@ -44,6 +44,7 @@
   ],
   "timezone": "Asia/Kolkata",
   "upload_via": "api",
+  "youtube_privacy": "private",
   "drive_folders": {
     "inbox": "autopilot-inbox",
     "upload": "autopilot-upload",

@@ -8,3 +8,4 @@ secrets/
 music/
 channels/_*.json
 assets/_*/
+.env

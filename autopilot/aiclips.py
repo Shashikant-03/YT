@@ -54,7 +54,7 @@ def match(query, library):
 
 
 def prompts(con, ch, n=10):
-    """The week's trend visuals (Gemini's stock queries) as generation prompts."""
+    """The week's trend visuals (the AI's stock queries) as generation prompts."""
     topics = (dbm.get(con, f"trend_topics:{ch['name']}") or {}).get("topics", [])
     out = [q for t in topics for q in t.get("stock_queries", [])]
     return list(dict.fromkeys(out))[:n]

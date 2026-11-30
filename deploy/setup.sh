@@ -11,6 +11,12 @@ export PATH="$HOME/.local/bin:$HOME/.deno/bin:$PATH"
 uv pip install --python .venv/bin/python -q -r requirements.txt
 sh deploy/slim.sh
 sh deploy/get-models.sh >/dev/null
+# Optional local AI fallback, only when secrets/env sets OLLAMA_MODEL. Ollama listens on 127.0.0.1 only.
+OLLAMA_MODEL=$(sed -n 's/^OLLAMA_MODEL=//p' secrets/env 2>/dev/null | tail -1)
+if [ -n "$OLLAMA_MODEL" ]; then
+  command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
+  ollama pull "$OLLAMA_MODEL"
+fi
 chmod 700 secrets && chmod 600 secrets/* 2>/dev/null || true
 
 for f in deploy/systemd/*; do

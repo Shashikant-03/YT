@@ -6,7 +6,7 @@ Follow the parts in order. The whole setup takes about **2 hours**, once. After 
 - this laptop (the project is in `~/Documents/yt-autopilot`);
 - your phone, for verification codes;
 - a debit or credit card, for Oracle's identity check only, with no charge;
-- nothing to pay for: the AI is Google Gemini's free tier.
+- optionally, Claude API credit. Without it, Google Gemini's free tier does all the AI work.
 
 Do Parts 11–12 on **home Wi-Fi or a phone hotspot**. Office networks often block the connection to the server.
 
@@ -56,7 +56,13 @@ Still signed in as the channel account:
 **Gemini** (writes titles, scripts, picks moments; free, no card):
 1. Open https://aistudio.google.com/apikey, signed in with any Google account (the channel account is fine).
 2. Click **Create API key** → pick or create a project → copy the key.
-3. Leave billing **off** for that project: then it can never charge you. The free tier has daily limits; when they run out, the jobs wait for the next run. The tool also caps itself at $0.70/day and $20/30 days in case you ever switch billing on.
+3. Leave billing **off** for that project: then it can never charge you. The free tier has daily limits and no web search; when the limits run out, the jobs wait for the next run. With billing on, set `GEMINI_TIER=paid`: then Gemini is priced and capped like Claude, and it researches with Google Search.
+
+**Claude** (optional, paid: used first when its key is set, with Gemini taking over when Claude errors or reaches its cap):
+1. Open https://console.anthropic.com → **Settings → API keys** → **Create key** → copy it (it starts with `sk-ant-`).
+2. Under **Settings → Limits**, set a **monthly spend limit of $20**. The tool also caps itself at $0.70/day and $20/30 days.
+
+**Ollama** (optional, local and free, slower; the last fallback): set `OLLAMA_MODEL=gemma3:4b` in Part 6, and the deploy installs Ollama on the server, reachable only from the server itself.
 
 **Pexels** (free stock footage for trends like football, where no reusable clips exist):
 1. Open https://www.pexels.com/api → sign up → **Your API key** → copy it.
@@ -123,11 +129,11 @@ Everything except "Telegram" or "Email" (whichever you skipped) should be ✅ or
 ```bash
 .venv/bin/python -m autopilot songs
 ```
-This downloads about 30 free CC BY songs with their credits. Next, a test render with no Gemini calls:
+This downloads about 30 free CC BY songs with their credits. Next, a test render with no AI calls:
 ```bash
 AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs" --fake-ai
 ```
-It prints a path like `data/gaming/videos/1/short.mp4`; open it to watch. That video is a Creative Commons GTA clip. Then one **real** test, which uses one free Gemini request:
+It prints a path like `data/gaming/videos/1/short.mp4`; open it to watch. That video is a Creative Commons GTA clip. Then one **real** test, which uses one free Gemini request (or about $0.05–0.30 of Claude credit if you set a Claude key):
 ```bash
 AUTOPILOT_WHISPER_MODEL=tiny .venv/bin/python -m autopilot try "https://www.youtube.com/watch?v=8F2ZvtkVUcs"
 ```
@@ -233,14 +239,14 @@ What happens next:
 ---
 
 ## Part 13 – What a normal day looks like
-- **Morning:** "Today's trends" (5 topics from YouTube charts and Google's hottest searches: news, hype, sports, games). For each one without free footage, Gemini looks up the latest facts on the web before writing the Short.
+- **Morning:** "Today's trends" (5 topics from YouTube charts and Google's hottest searches: news, hype, sports, games). For each one without free footage, the AI writes the Short from the trend data, after checking the latest facts on the web where it can (Claude, or Gemini's paid tier).
 - **During the day:** previews. Look if you want, reply `NO` to stop a bad one, or ignore them.
 - **3 times a day (12:30, 18:30, 21:00 IST):** a video goes live and you get the YouTube link.
 - **Monday:** the weekly report image with views per day, subscribers vs 1,000 and watch hours vs 8,000, plus "make these next". The strategy updates itself.
-- **Daily:** an "alive" message with the queue, the Gemini usage, and anything wrong (⚠️).
+- **Daily:** an "alive" message with the queue, the AI spend, and anything wrong (⚠️).
 - **Telegram commands:**
   - `/status` – what's queued and when it goes live
-  - `/budget` – Gemini usage against the caps
+  - `/budget` – AI spend against the caps
   - `/ideas` – what to make next
   - `/pause` – stop everything
   - `/resume` – start again
@@ -256,17 +262,21 @@ journalctl -u 'autopilot@gaming_run' -n 50           # last log lines of a job (
 ```
 
 ## Part 15 – When YouTube approves the app (Part 10)
-New uploads are public from now on, with nothing to change. Videos uploaded while the audit was pending stay private: make them public in YouTube Studio if you want them.
+1. On the laptop, open `channels/gaming.json` and change `"youtube_privacy": "private"` to `"youtube_privacy": "public"`.
+2. Run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`.
+
+New uploads are public from then on. Videos uploaded while the audit was pending stay private: make them public in YouTube Studio if you want them.
 
 If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to `"upload_via": "api"` in `channels/gaming.json`, run `sh deploy/deploy.sh ubuntu@<PUBLIC_IP>`, and turn the Zap **off** in Zapier.
 
 ## Part 16 – Settings you can change (`channels/gaming.json`, then redeploy)
 | Setting | Now | Meaning |
 |---|---|---|
-| `auto_approve_minutes` | 60 | No reply for this long = it approves itself. `0` = no waiting, `null` = always wait for you |
-| `upload_slots` | 12:30, 18:30, 21:00 | Go-live times (IST). Keep 3 while using Zapier |
+| `auto_approve_minutes` | null | `null` = every video waits for your OK (manual mode). A number = no reply for this long and it approves itself (automatic mode); `0` = no waiting |
+| `youtube_privacy` | private | `public` only after YouTube's API audit passes (Part 15) |
+| `upload_slots` | 12:30, 18:30, 21:00 | Go-live times (IST). Keep 3 if you use the Zapier bridge |
 | `stock_per_day` | 2 | Stock-footage trend Shorts per day |
-| `max_queue` | 6 | Stop making videos when this many are waiting (saves Gemini quota) |
+| `max_queue` | 6 | Stop making videos when this many are waiting (saves AI money and quota) |
 | `regions` | IN, US | Countries whose trends to follow |
 | `trend_seeds` | football, cricket, gaming… | Topics it also checks for fresh viral videos |
 | `language`, `voice`, `voice_lang` | en, am_michael | For Hindi: `hi`, `hm_omega`, `hi`, plus `"caption_font": "Noto Sans Devanagari"` |
@@ -287,7 +297,7 @@ If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to 
 | Videos sit in Drive and never upload | Check the Zap is **on** in Zapier and its last runs; the free plan may be out of tasks this month |
 | Uploaded videos are private | Expected until the YouTube API audit (Part 10) passes. For public videos meanwhile, use the Zapier bridge (Part 9) |
 | No previews arriving | `doctor`: check Email/Telegram. Check spam for the email. The queue may be full (`/status`) |
-| "Gemini budget cap or rate limit reached" | Working as intended: the free tier's daily limit ran out, and the jobs continue in the next runs |
+| "AI budget cap or rate limit reached" | Working as intended: no AI could take the job now (Claude's cap, Gemini's free daily limit). The jobs continue in the next runs |
 | Downloads fail with "Sign in to confirm you're not a bot" | YouTube is blocking the server: export YouTube cookies from your browser to `secrets/cookies.txt` and redeploy |
 | "Out of host capacity" at Oracle | Another availability domain, or try later (often early morning) |
 | Disk warning in the daily message | `ssh` in and run `.venv/bin/python -m autopilot maint`; old files are cleaned automatically |
@@ -297,7 +307,8 @@ If you used the Zapier bridge (Part 9): change `"upload_via": "zapier"` back to 
 | Item | Cost |
 |---|---|
 | Oracle server, Zapier, Pexels, ccMixter, Kaggle, Telegram, Gmail, Drive, YouTube APIs | $0 |
-| Gemini (free tier, incl. Google Search research for trend Shorts) | $0 with billing off. Hard caps of $0.70/day and $20 per 30 days apply if you ever switch billing on |
+| Gemini free tier (default) or local Ollama | $0 |
+| Claude (optional: Opus 5.5, Batch API, incl. web research at $0.01 a search) | ~$10–18 a month. Hard caps: $0.70/day and $20 per 30 days; Gemini takes over when they're reached |
 
 ## Rules the autopilot keeps (so the channel isn't deleted)
 - **Footage:** only Creative Commons clips, creators who gave written permission, your own footage, or Pexels stock.

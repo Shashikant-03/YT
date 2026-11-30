@@ -129,7 +129,8 @@ def drive_delete(ch, file_id):
 
 
 def find_upload(ch, con, title, since):
-    """The video Zapier just uploaded: newest uploads with the same title."""
+    """A video already on the channel with this title, uploaded since `since` (by Zapier, or by an API upload whose
+    run was cut short before it was recorded): newest uploads with the same title."""
     yt = svc(ch, "youtube", "v3")
     key = f"uploads_playlist:{ch['name']}"
     pl = dbm.get(con, key)
@@ -146,10 +147,11 @@ def find_upload(ch, con, title, since):
 
 
 def direct_upload(ch, file, title, description, tags, lang, publish_at=None, synthetic=False):
-    """Only once the API project passed YouTube's audit; before that, YouTube locks these uploads to private."""
+    """Privacy comes from the channel's "youtube_privacy" (default "private"). Set it to "public" only after the API
+    project passed YouTube's audit: before that, YouTube locks API uploads to private anyway."""
     from googleapiclient.http import MediaFileUpload
 
-    status = {"privacyStatus": "private" if publish_at else "public", "selfDeclaredMadeForKids": False,
+    status = {"privacyStatus": "private" if publish_at else ch.get("youtube_privacy", "private"), "selfDeclaredMadeForKids": False,
               "containsSyntheticMedia": bool(synthetic)}
     if publish_at:
         status["publishAt"] = iso(publish_at)

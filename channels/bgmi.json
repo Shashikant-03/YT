@@ -25,6 +25,7 @@
   ],
   "timezone": "Asia/Kolkata",
   "upload_via": "api",
+  "youtube_privacy": "private",
   "drive_folders": {
     "inbox": "autopilot-bgmi-inbox",
     "upload": "autopilot-bgmi-upload",
@@ -43,5 +44,5 @@
   "end_card": "और वीडियो के लिए सब्सक्राइब करें!",
   "description_footer": "",
   "enabled": false,
-  "auto_approve_minutes": 60
+  "auto_approve_minutes": null
 }

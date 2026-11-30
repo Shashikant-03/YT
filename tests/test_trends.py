@@ -142,6 +142,16 @@ def test_trends_prompt_includes_searches():
     assert "avengers doomsday | Doomsday teaser drops Monday" in req["messages"][0]["content"]
 
 
+def test_parse_json_inside_cited_text():
+    cite = NS(url="https://deadline.com/doomsday")
+    msg = NS(stop_reason="end_turn", content=[
+        NS(type="server_tool_use"), NS(type="text", text="Here you go:\n{\"hook\": \"Doom is", citations=None),
+        NS(type="text", text=" here\", \"n\": 1}", citations=[cite]), NS(type="text", text="\nDone.", citations=None)])
+    assert brain.parse(msg) == {"hook": "Doom is here", "n": 1, "_sources": ["https://deadline.com/doomsday"]}
+    assert brain.parse(NS(stop_reason="pause_turn", content=[NS(type="text", text="{}")])) is None
+    assert brain.parse(NS(stop_reason="end_turn", content=[NS(type="text", text="no json here")])) is None
+
+
 def test_parse_json_inside_grounded_text():
     from google.genai.types import FinishReason
 
@@ -149,9 +159,9 @@ def test_parse_json_inside_grounded_text():
     parts = [NS(text="Here you go:\n{\"hook\": \"Doom is", thought=None), NS(text=" here\", \"n\": 1}\nDone.", thought=None)]
     resp = NS(candidates=[NS(finish_reason=FinishReason.STOP, content=NS(parts=parts),
                              grounding_metadata=NS(grounding_chunks=[NS(web=web), NS(web=web)]))])
-    assert brain.parse(resp) == {"hook": "Doom is here", "n": 1, "_sources": ["deadline.com"]}
+    assert brain.parse_gemini(resp) == {"hook": "Doom is here", "n": 1, "_sources": ["deadline.com"]}
     resp.candidates[0].content.parts = [NS(text="no json here", thought=None)]
-    assert brain.parse(resp) is None
+    assert brain.parse_gemini(resp) is None
 
 
 def test_valid_stock_plan():
@@ -164,9 +174,11 @@ def test_valid_stock_plan():
 
 
 def test_search_costs_count():
+    u = NS(input_tokens=0, output_tokens=0, server_tool_use=NS(web_search_requests=2))
+    assert brain.usage_cost("claude-opus-5-5", u, batch=True) == 0.02  # searches aren't halved in batches
     req = brain.stock_request({"title": "T", "style": "s", "language": "en"}, {},
                               {"topic": "x", "why": "y", "facts": [], "stock_queries": []})
-    assert brain.estimate(req) >= 2 * brain.SEARCH_PRICE
+    assert brain.estimate(req, batch=True) >= 2 * brain.SEARCH_PRICE
 
 
 # ---------- clipping campaigns ----------
