@@ -110,7 +110,6 @@ Telegram: `/status`, `/budget`, `/ideas`, `/pause`, `/resume`, `/skip N`, approv
   - Each run: "12 hours execution time for CPU and GPU notebook sessions", 20 GB of saved output.
   - Hardware: the docs still list the P100, but Kaggle's own CLI (2.2.5) marks `NvidiaTeslaP100` retired: "Sessions run on the default GPU (NvidiaTeslaT4) instead". Our kernels set no `machine_shape`, so they get the T4 default, which the vLLM backend of the song job needs anyway (it doesn't run on a P100).
   - Our usage, estimated rather than measured: 30 ACE-Step songs plus 10 Wan 2.1 clips (480×832, 81 frames) is roughly 2–4 GPU-hours a week. Each job runs alone, well under 12 hours.
-- Not verifiable by automated fetch: Tailscale. Check it in a browser.
 - tryselects.com (Selects, by Cutback Corporation) is an AI video editor, not hosting or free API credits. Its free plan has no AI credits, its terms prohibit "bots, scripts or abnormal API usage" and take a perpetual licence to train on your content, so it doesn't fit a fully automated, free pipeline. Not integrated.
 
 ## Needed from the owner to deploy
