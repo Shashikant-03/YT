@@ -208,7 +208,16 @@ Google's docs no longer require the audit for public uploads (Part 9), and the d
    - **Add SSH keys:** "Paste public keys" → paste the line from step 4.
    - **Boot volume:** "Specify a custom boot volume size" → **150 GB**.
    - **Create.**
-   - If it says **"Out of host capacity"**, try another *availability domain* in the same screen, or try again a few hours later.
+   - If it says **"Out of host capacity"**, Oracle has no free Arm machine in your region right now. Try another *availability domain* if the list has one (the India regions have only AD-1), or let the laptop keep retrying for you:
+     1. Profile menu (top right) → **User settings** → **API keys** → **Add API key** → **Download private key** → **Add**.
+     2. On the laptop, save the private key as `~/.oci/oci_api_key.pem`, then paste the "Configuration file preview" text into `~/.oci/config` and change its `key_file=` line to `key_file=~/.oci/oci_api_key.pem`. Then run `chmod 600 ~/.oci/*`.
+     3. If **Networking → Virtual cloud networks** is empty: **Start VCN Wizard** → **Create VCN with Internet Connectivity** → keep the defaults → **Create**.
+     4. Run this and leave the laptop on (Ctrl+C stops it):
+        ```bash
+        uv pip install --python .venv/bin/python oci
+        .venv/bin/python deploy/oracle-retry.py
+        ```
+        It asks every ~2 minutes for the same server as above (2 OCPUs, 12 GB, Ubuntu 24.04, 150 GB disk, your `id_rsa.pub` key) and prints `ubuntu@<IP>` once Oracle has room. That can take hours or days. Add `--ocpus 1 --memory 6` to ask for half the size, which gets through more often; the autopilot runs on it, with slower renders. It never asks for more than the free limit.
 6. When it shows **Running**, copy the **Public IP address**.
 7. Test the connection (type `yes` the first time):
    ```bash
